@@ -47,6 +47,20 @@ curl -X POST http://127.0.0.1:4010/core/v1/_sim/offline -H 'Authorization: Beare
   -H 'Content-Type: application/json' -d '{"offline":true}'
 ```
 
+### Hosted demo on Render
+
+[`render.yaml`](../render.yaml) at the repository root runs this folder's Dockerfile as one
+always-on Render web service in Singapore, in demo mode: sample records and member, codes on
+screen, presenter tools, any web portal address allowed to call. In Render choose **New, Blueprint**,
+pick this repository and branch `main`, then **Apply**. Render generates the secrets and gives the
+service an address such as `https://psaccess-api.onrender.com`. Open `/health/ready` there, then
+enter the address in the apps under **More, Data source, PS-ACCESS server**.
+
+Demo data lives in memory, so it needs exactly one instance, and a restart or new deploy starts it
+fresh. Vercel and other serverless hosts cannot run this server: they keep nothing in memory between
+requests and run no background work (the outbox). The real server runs where PSMBFI decides, with
+`NODE_ENV=production` (see [docs/INTEGRATION.md](../docs/INTEGRATION.md)).
+
 ## Where records come from: `CORE_MODE`
 
 | Mode | For | How |
@@ -63,7 +77,7 @@ In every mode: if PSMBFI's systems do not answer, members still sign in, see the
 | Command | Does |
 |---|---|
 | `npm run dev` / `npm run dev:simulator` | Run from source, restart on change |
-| `npm test` | API tests: sign-in and security, records, loans, claims and uploads, hybrid paths over HTTP (simulator, outage and outbox, signed events, relay) |
+| `npm test` | API tests: sign-in and security, records, loans, claims and uploads, hybrid paths over HTTP (simulator, outage and outbox, signed events, relay), the Render demo settings |
 | `npm run typecheck` | TypeScript |
 | `npm run build` | Bundle `dist/index.js` and `dist/simulator.js` (`npm start` runs the API) |
 | `npm run openapi` | Write `openapi/member-api.json` and `openapi/core-gateway.json` |

@@ -86,9 +86,10 @@ export async function buildApp(opts: BuildOptions) {
   /* Plugins */
   await app.register(helmet, { contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: "cross-origin" } });
   await app.register(cors, {
-    // A browser may call from the listed web portal origins. Demo servers accept any origin
-    // (bearer tokens, no cookies, so no cross-site request risk). Phone apps do not use CORS.
-    origin: cfg.corsOrigins.length ? cfg.corsOrigins : cfg.env !== "production",
+    // A browser may call from the listed web portal origins; "*" accepts any origin, which is safe
+    // for this API (bearer tokens, no cookies, so another site cannot act as the member). Without
+    // CORS_ORIGINS, development allows the local portal and production none. Phones skip CORS.
+    origin: cfg.corsOrigins.includes("*") ? true : cfg.corsOrigins.length ? cfg.corsOrigins : cfg.env !== "production",
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["Authorization", "Content-Type", "Accept", "Accept-Language", "Idempotency-Key", "X-Device-Id", "X-Client", "X-Request-Id"],
     exposedHeaders: ["X-Request-Id", "X-Data-As-Of", "X-Data-Stale", "Idempotent-Replayed", "Retry-After"],

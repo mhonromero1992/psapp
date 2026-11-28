@@ -1,0 +1,40 @@
+# Render Blueprint: the PS-ACCESS API server as a hosted DEMO (sample records and member, one-time
+# codes shown on screen, presenter tools). In Render: New, Blueprint, this repository, Apply.
+#
+# Demo data lives in the server's memory: keep exactly one instance, and expect a restart or a new
+# deploy to start it fresh. The real server runs where PSMBFI decides (docs/INTEGRATION.md) with
+# NODE_ENV=production, which refuses every demo setting below by design.
+services:
+  - type: web
+    name: psaccess-api
+    runtime: docker
+    rootDir: server # builds server/Dockerfile; only changes under server/ redeploy
+    region: singapore # closest to the Philippines (cannot be changed later)
+    plan: 0.5c-512mb # always on; "free" also works but sleeps when idle and loses the demo data
+    numInstances: 1
+    healthCheckPath: /health/live
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: development # demo mode
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "10000"
+      - key: CORE_MODE
+        value: mock
+      - key: SEED_DEMO
+        value: "true"
+      - key: DEV_TOOLS
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true" # Render's proxy passes on each visitor's address (per-visitor rate limits)
+      - key: CORS_ORIGINS
+        value: "*" # any web portal address may call (bearer tokens, no cookies)
+      # Random values made by Render on the first deploy (the demo defaults are public in this repo).
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INTEGRATION_WEBHOOK_SECRET
+        generateValue: true
+      - key: INTEGRATION_API_KEY
+        generateValue: true
