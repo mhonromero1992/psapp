@@ -3,13 +3,14 @@ import { AnimatePresence, motion } from "motion/react";
 import { PresentationChart, X, FastForward } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { EASE_OUT } from "@/lib/motion";
+import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/Button";
 import { CLAIM_STATUS, LOAN_STATUS } from "@/components/ui/Badge";
+import { errorMessage, memberApi } from "@/api";
 import { usePrefs } from "@/store/prefs";
-import { useDB } from "@/store/db";
 import { useClaimsFor, useCurrentMember, useLoansFor } from "@/store/hooks";
 import { BENEFIT_BY_ID, LOAN_PRODUCT_BY_ID } from "@/data/reference";
-import type { ClaimStatus, LoanStatus } from "@/data/types";
+import type { Claim, ClaimStatus, Loan, LoanStatus } from "@/data/types";
 
 const LOAN_NEXT: Partial<Record<LoanStatus, LoanStatus>> = { submitted: "evaluation", evaluation: "approved", approved: "for_release", for_release: "released" };
 const CLAIM_NEXT: Partial<Record<ClaimStatus, ClaimStatus>> = { submitted: "docs_review", docs_review: "evaluation", evaluation: "approved", approved: "for_payout", for_payout: "paid" };
@@ -20,16 +21,32 @@ const CLAIM_NEXT: Partial<Record<ClaimStatus, ClaimStatus>> = { submitted: "docs
  * member then sees the new status, the notification and, at the end, the payout.
  */
 export function DemoPanel() {
+  const t = useT();
   const on = usePrefs((s) => s.presenter);
   const setOn = usePrefs((s) => s.setPresenter);
   const [open, setOpen] = useState(false);
+  // The loan or claim being moved (one at a time).
+  const [moving, setMoving] = useState<string | null>(null);
   const member = useCurrentMember();
   const loans = useLoansFor(member.id);
   const claims = useClaimsFor(member.id);
-  const setLoanStatus = useDB((s) => s.setLoanStatus);
-  const setClaimStatus = useDB((s) => s.setClaimStatus);
   const openLoans = useMemo(() => loans.filter((l) => LOAN_NEXT[l.status]), [loans]);
   const openClaims = useMemo(() => claims.filter((c) => CLAIM_NEXT[c.status]), [claims]);
+
+  const advance = async (id: string, label: string, step: () => Promise<void>) => {
+    if (moving) return;
+    setMoving(id);
+    try {
+      await step();
+      toast(`Moved to: ${label}`);
+    } catch (e) {
+      toast.error(errorMessage(e, t));
+    } finally {
+      setMoving(null);
+    }
+  };
+  const advanceLoan = (l: Loan, next: LoanStatus) => advance(l.id, LOAN_STATUS[next].label, () => memberApi.presenter.advanceLoan(l, next));
+  const advanceClaim = (c: Claim, next: ClaimStatus) => advance(c.id, CLAIM_STATUS[next].label, () => memberApi.presenter.advanceClaim(c, next));
 
   if (!on) return null;
   return (
@@ -68,7 +85,7 @@ export function DemoPanel() {
                   <li key={l.id} className="rounded-lg bg-sunken p-3">
                     <p className="font-semibold">{LOAN_PRODUCT_BY_ID[l.productId].name} · {l.id}</p>
                     <p className="text-[0.9rem] text-ink-2">Now: {LOAN_STATUS[l.status].label}</p>
-                    <Button size="sm" variant="tonal" className="mt-2" icon={<FastForward size={16} weight="bold" />} onClick={() => { setLoanStatus(l.id, next, { name: "PSMBFI Loans (demo)", role: "Presenter" }); toast(`Moved to: ${LOAN_STATUS[next].label}`); }}>
+                    <Button size="sm" variant="tonal" className="mt-2" icon={<FastForward size={16} weight="bold" />} loading={moving === l.id} loadingLabel="Moving" disabled={moving !== null && moving !== l.id} onClick={() => advanceLoan(l, next)}>
                       Move to {LOAN_STATUS[next].label.toLowerCase()}
                     </Button>
                   </li>
@@ -80,7 +97,7 @@ export function DemoPanel() {
                   <li key={c.id} className="rounded-lg bg-sunken p-3">
                     <p className="font-semibold">{BENEFIT_BY_ID[c.type].name} · {c.id}</p>
                     <p className="text-[0.9rem] text-ink-2">Now: {CLAIM_STATUS[c.status].label}</p>
-                    <Button size="sm" variant="tonal" className="mt-2" icon={<FastForward size={16} weight="bold" />} onClick={() => { setClaimStatus(c.id, next, { name: "PSMBFI Claims (demo)", role: "Presenter" }); toast(`Moved to: ${CLAIM_STATUS[next].label}`); }}>
+                    <Button size="sm" variant="tonal" className="mt-2" icon={<FastForward size={16} weight="bold" />} loading={moving === c.id} loadingLabel="Moving" disabled={moving !== null && moving !== c.id} onClick={() => advanceClaim(c, next)}>
                       Move to {CLAIM_STATUS[next].label.toLowerCase()}
                     </Button>
                   </li>

@@ -9,7 +9,7 @@ import { Sheet } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { RadioCards } from "@/components/ui/Choice";
-import { useDB } from "@/store/db";
+import { errorMessage, memberApi } from "@/api";
 import { useCurrentMember } from "@/store/hooks";
 import { useSession } from "@/store/session";
 import { OFFICE_BY_ID } from "@/data/reference";
@@ -66,7 +66,6 @@ function HelpSheet({ open, onOpenChange, topic, setTopic }: { open: boolean; onO
   const signedIn = !!useSession((s) => s.user);
   const fallback = useCurrentMember();
   const member = signedIn ? fallback : null;
-  const requestCallback = useDB((s) => s.requestCallback);
   const office = OFFICE_BY_ID[member?.officeId ?? "HO"] ?? OFFICE_BY_ID.HO;
   const [when, setWhen] = useState<"morning" | "afternoon" | "">("");
   const [mobile, setMobile] = useState(member?.mobile ?? "");
@@ -75,8 +74,9 @@ function HelpSheet({ open, onOpenChange, topic, setTopic }: { open: boolean; onO
   const [sent, setSent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const errs: typeof errors = {};
     if (!when) errs.when = t("Choose a time for our call.", "Pumili ng oras para sa tawag.");
     if (!member && name.trim().length < 3) errs.name = t("Enter your full name.", "Ilagay ang iyong buong pangalan.");
@@ -84,21 +84,28 @@ function HelpSheet({ open, onOpenChange, topic, setTopic }: { open: boolean; onO
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
-    window.setTimeout(() => {
-      const whenLabel = when === "morning" ? t("Tomorrow morning", "Bukas ng umaga") : t("This afternoon", "Mamayang hapon");
-      requestCallback({ memberId: member?.id ?? null, name: member ? `${member.firstName} ${member.lastName}` : name.trim(), mobile, topic, when: whenLabel });
-      setBusy(false);
+    const whenLabel = when === "morning" ? t("Tomorrow morning", "Bukas ng umaga") : t("This afternoon", "Mamayang hapon");
+    try {
+      await memberApi.requestCallback({ memberId: member?.id ?? null, name: member ? `${member.firstName} ${member.lastName}` : name.trim(), mobile, topic, when: whenLabel });
       setSent(whenLabel);
       toast.success(t("Call back requested", "Na-request na ang tawag"), { description: `${whenLabel} · ${mobile}` });
-    }, 700);
+    } catch (err) {
+      toast.error(errorMessage(err, t));
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const reset = () => { setSent(null); setWhen(""); setErrors({}); };
 
   return (
     <Sheet
       open={open}
       onOpenChange={(v) => {
+        // Stays open while sending, so the request is never lost.
+        if (!v && busy) return;
         onOpenChange(v);
-        if (!v) window.setTimeout(() => { setSent(null); setWhen(""); setErrors({}); }, 300);
+        if (!v) window.setTimeout(reset, 300);
       }}
       title={t("Need help?", "Kailangan ng tulong?")}
       description={t("We can call you, or you can visit your branch.", "Maaari ka naming tawagan, o bumisita sa iyong sangay.")}
@@ -111,7 +118,7 @@ function HelpSheet({ open, onOpenChange, topic, setTopic }: { open: boolean; onO
             <p className="mt-2 text-[1rem] leading-relaxed text-ink">
               {sent}, {t("on", "sa")} <span className="font-semibold tnum">{mobile}</span>. {t("A PSMBFI member services officer will call about", "Tatawag ang isang member services officer ng PSMBFI tungkol sa")} {topic.toLowerCase()}.
             </p>
-            <Button variant="quiet" size="lg" block className="mt-5" onClick={() => onOpenChange(false)}>
+            <Button variant="quiet" size="lg" block className="mt-5" onClick={() => { onOpenChange(false); window.setTimeout(reset, 300); }}>
               {t("Close", "Isara")}
             </Button>
           </motion.div>

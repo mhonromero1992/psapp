@@ -21,7 +21,7 @@ import { LangToggle } from "@/components/layout/Toggles";
 import { HelpLink, HelpProvider } from "@/features/member/parts/Help";
 import { AGENCIES, AGENCY_BY_CODE, MEP_RATE, RANKS } from "@/data/reference";
 import type { AgencyCode } from "@/data/types";
-import { useDB } from "@/store/db";
+import { errorMessage, memberApi } from "@/api";
 
 type Bene = { key: string; name: string; relation: "Spouse" | "Child" | "Parent" | "Sibling" | ""; birthDate: string; share: string };
 const RELATIONS = [
@@ -54,7 +54,6 @@ function EnrolFlow() {
   const textSize = usePrefs((s) => s.textSize);
   const reduced = useReducedMotion();
   const [params] = useSearchParams();
-  const submitEnrolment = useDB((s) => s.submitEnrolment);
   const initialAgency = (AGENCIES.find((a) => a.code === params.get("agency"))?.code ?? "") as AgencyCode | "";
 
   const [step, setStep] = useState(0);
@@ -148,20 +147,32 @@ function EnrolFlow() {
     setStep(n);
     window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
   };
-  const next = () => {
-    if (!validate(step)) return;
+  const next = async () => {
+    if (busy || !validate(step)) return;
     if (step < 4) return go(step + 1);
     setBusy(true);
-    window.setTimeout(() => {
-      const e = submitEnrolment({
-        firstName: first.trim(), middleInitial: mi.trim().slice(0, 1).toUpperCase(), lastName: last.trim(), rank, agency: agency as AgencyCode, unit: unit.trim(),
-        basePay: pay as number, mobile, email, idType: ID_TYPES.find((x) => x[0] === idType)?.[1] ?? idType, beneficiaries: benes.length, via: "Member App",
-      });
-      setBusy(false);
+    try {
+      // The ID and the selfie go with the form: the original photos when there are any, else the previews.
+      const photos = [
+        ...idPhoto.slice(0, 1).map((f) => ({ name: "Front of ID", kind: "ID", file: f.file, preview: f.preview })),
+        ...selfie.slice(0, 1).map((f) => ({ name: "Selfie", kind: "Selfie", file: f.file, preview: f.preview })),
+      ];
+      const e = await memberApi.submitEnrolment(
+        {
+          firstName: first.trim(), middleInitial: mi.trim().slice(0, 1).toUpperCase(), lastName: last.trim(), rank, agency: agency as AgencyCode, unit: unit.trim(),
+          basePay: pay as number, mobile, email, idType: ID_TYPES.find((x) => x[0] === idType)?.[1] ?? idType, beneficiaries: benes.length, via: "Member App",
+        },
+        photos,
+      );
       setDone(e.id);
       toast.success(t("Enrolment sent", "Naipadala ang enrolment"), { description: e.id });
       window.scrollTo({ top: 0 });
-    }, 900);
+    } catch (err) {
+      // Stays on the review step with every answer kept, so the member can send it again.
+      toast.error(errorMessage(err, t));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const runCheck = () => {
@@ -417,7 +428,7 @@ function EnrolFlow() {
       <div className="fixed inset-x-0 bottom-0 z-20 bg-bg/92 pb-[calc(0.75rem+var(--safe-bottom))] pt-3 shadow-[0_-1px_0_var(--line)] backdrop-blur-md">
         <div className="mx-auto flex max-w-3xl gap-3 px-4 sm:px-6">
           {step > 0 && (
-            <Button variant="quiet" size="lg" className="flex-1 sm:flex-none" icon={<ArrowLeft size={20} weight="bold" />} onClick={() => go(step - 1)}>
+            <Button variant="quiet" size="lg" className="flex-1 sm:flex-none" icon={<ArrowLeft size={20} weight="bold" />} disabled={busy} onClick={() => go(step - 1)}>
               {t("Back", "Bumalik")}
             </Button>
           )}

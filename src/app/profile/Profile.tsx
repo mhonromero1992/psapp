@@ -3,6 +3,7 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 import React, {useState} from 'react';
 import {Pressable, Share, StyleSheet, TextInput, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, isApiError, memberApi} from '../../api';
 import {Emblem, Ribbon, RIBBONS} from '../../components/brand/Brand';
 import {Button, Card, Dialog, Divider, Icon, LangToggle, PinField, Screen, SectionHead, Sheet, SwitchRow, TextField, TextSizeControl, ThemeChoice, Txt} from '../../components/ui';
 import {AGENCY_BY_CODE, OFFICE_BY_ID} from '../../data/reference';
@@ -10,9 +11,7 @@ import type {Beneficiary, Member} from '../../data/types';
 import {date} from '../../lib/format';
 import {useLang, useT} from '../../lib/i18n';
 import type {RootStackParamList} from '../../navigations/types';
-import {useDB} from '../../store/db';
-import {useCurrentMember, useEquity} from '../../store/hooks';
-import {useSession} from '../../store/session';
+import {useBiometric, useCurrentMember, useIsServer} from '../../store/hooks';
 import {toast} from '../../store/ui';
 import {HelpLink} from '../shared/Help';
 import {monthYear} from '../shared/text';
@@ -39,35 +38,66 @@ export default function Profile() {
   const {colors} = useTheme();
   const nav = useNavigation<StackNavigationProp<RootStackParamList>>();
   const member = useCurrentMember();
-  const equity = useEquity(member);
-  const updateMember = useDB(s => s.updateMember);
-  const resetDemo = useDB(s => s.resetDemo);
-  const biometric = useSession(s => s.biometric);
-  const setBiometric = useSession(s => s.setBiometric);
-  const signOut = useSession(s => s.signOut);
+  const server = useIsServer();
+  const fingerprintOn = useBiometric(member.id);
   const [card, setCard] = useState(false);
   const [contact, setContact] = useState(false);
   const [shares, setShares] = useState(false);
   const [pin, setPin] = useState(false);
   const [reset, setReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  /** The switch's new position while the server is told. */
+  const [fingerprintNext, setFingerprintNext] = useState<boolean | null>(null);
 
   const agency = AGENCY_BY_CODE[member.agency];
   const office = OFFICE_BY_ID[member.officeId];
   const fullName = `${member.rank} ${member.firstName} ${member.middleInitial}. ${member.lastName}`;
   const status = STATUS[member.status];
-  const fingerprint = Boolean(biometric[member.id]);
+  const fingerprint = fingerprintNext ?? fingerprintOn;
 
+  const setFingerprint = async (v: boolean) => {
+    if (fingerprintNext !== null) {return;}
+    setFingerprintNext(v);
+    try {
+      await memberApi.setBiometric(member, v);
+      toast(v ? t('Fingerprint sign-in is on', 'Naka-on ang fingerprint sign-in') : t('Fingerprint sign-in is off', 'Naka-off ang fingerprint sign-in'));
+    } catch (e) {
+      toast(errorMessage(e, t), 'bad');
+    } finally {
+      setFingerprintNext(null);
+    }
+  };
+
+  /** "A copy of my data" (Data Privacy Act): the records as text, out through the share sheet. */
   const shareData = async () => {
-    const data = {
-      member,
-      equity: equity ? {equityValue: equity.equityValue, totalContributions: equity.totalContributions, months: equity.months} : null,
-      exportedAt: new Date().toISOString(),
-      note: 'Sample data from the PS-ACCESS prototype.',
-    };
+    setExporting(true);
+    let data: Awaited<ReturnType<typeof memberApi.exportMyData>>;
+    try {
+      data = await memberApi.exportMyData(member);
+    } catch (e) {
+      toast(errorMessage(e, t), 'bad');
+      return;
+    } finally {
+      setExporting(false);
+    }
     try {
       await Share.share({title: t('My PS-ACCESS data', 'Aking PS-ACCESS data'), message: JSON.stringify(data, null, 2)});
     } catch {
       toast(t('Sharing is not available on this phone', 'Hindi magagamit ang pag-share sa phone na ito'), 'warn', t('Visit your branch for a printed copy.', 'Bumisita sa sangay para sa printed na kopya.'));
+    }
+  };
+
+  const resetNow = async () => {
+    setResetting(true);
+    try {
+      await memberApi.resetData();
+      setReset(false);
+      toast(server ? t("The demo server's data is reset", 'Na-reset ang data ng demo server') : t('Sample data reset', 'Na-reset ang sample data'));
+    } catch (e) {
+      toast(errorMessage(e, t), 'bad');
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -185,10 +215,7 @@ export default function Profile() {
         <Card style={styles.gapSm}>
           <SwitchRow
             value={fingerprint}
-            onChange={v => {
-              setBiometric(member.id, v);
-              toast(v ? t('Fingerprint sign-in is on', 'Naka-on ang fingerprint sign-in') : t('Fingerprint sign-in is off', 'Naka-off ang fingerprint sign-in'));
-            }}
+            onChange={setFingerprint}
             icon="fingerprint"
             label={t('Sign in with my fingerprint', 'Mag-sign in gamit ang fingerprint')}
             description={t('No PIN to remember on this phone.', 'Hindi na kailangang tandaan ang PIN sa phone na ito.')}
@@ -221,7 +248,7 @@ export default function Profile() {
               </Txt>
             </View>
           </View>
-          <Button title={t('Send a copy of my data', 'Magpadala ng kopya ng aking data')} icon="download" variant="quiet" onPress={shareData} />
+          <Button title={t('Send a copy of my data', 'Magpadala ng kopya ng aking data')} icon="download" variant="quiet" busy={exporting} onPress={shareData} />
         </Card>
       </View>
 
@@ -244,8 +271,8 @@ export default function Profile() {
 
       <View style={styles.section}>
         <HelpLink topic="Something else" />
-        <Button title={t('Sign out', 'Mag-sign out')} icon="signOut" variant="quiet" onPress={signOut} />
-        <Button title={t('Reset the sample data', 'I-reset ang sample data')} icon="refresh" variant="ghost" onPress={() => setReset(true)} />
+        <Button title={t('Sign out', 'Mag-sign out')} icon="signOut" variant="quiet" onPress={() => memberApi.signOut()} />
+        <Button title={server ? t("Reset the demo server's data", 'I-reset ang data ng demo server') : t('Reset the sample data', 'I-reset ang sample data')} icon="refresh" variant="ghost" onPress={() => setReset(true)} />
       </View>
 
       <CardDialog open={card} onClose={() => setCard(false)} name={fullName} id={member.id} agency={agency.name} />
@@ -254,8 +281,8 @@ export default function Profile() {
         onClose={() => setContact(false)}
         mobile={member.mobile}
         email={member.email}
-        onSave={(mobile, email) => {
-          updateMember(member.id, {mobile, email});
+        onSave={async (mobile, email) => {
+          await memberApi.updateContact(member.id, {mobile, email});
           toast(t('Contact details saved', 'Na-save ang contact details'));
         }}
       />
@@ -263,32 +290,30 @@ export default function Profile() {
         open={shares}
         onClose={() => setShares(false)}
         benes={member.beneficiaries}
-        onSave={b => {
-          updateMember(member.id, {beneficiaries: b});
+        onSave={async b => {
+          await memberApi.updateBeneficiaries(member.id, b);
           toast(t('Shares saved', 'Na-save ang hatian'));
         }}
       />
       <PinSheet open={pin} onClose={() => setPin(false)} />
       <Dialog
         open={reset}
-        onClose={() => setReset(false)}
-        title={t('Reset the sample data?', 'I-reset ang sample data?')}
+        onClose={() => {
+          if (!resetting) {
+            setReset(false);
+          }
+        }}
+        title={server ? t("Reset the demo server's data?", 'I-reset ang data ng demo server?') : t('Reset the sample data?', 'I-reset ang sample data?')}
         footer={
           <>
-            <Button
-              title={t('Reset now', 'I-reset na')}
-              variant="negative"
-              onPress={() => {
-                resetDemo();
-                setReset(false);
-                toast(t('Sample data reset', 'Na-reset ang sample data'));
-              }}
-            />
-            <Button title={t('Keep my changes', 'Huwag ituloy')} variant="quiet" onPress={() => setReset(false)} />
+            <Button title={t('Reset now', 'I-reset na')} variant="negative" busy={resetting} onPress={resetNow} />
+            <Button title={t('Keep my changes', 'Huwag ituloy')} variant="quiet" disabled={resetting} onPress={() => setReset(false)} />
           </>
         }>
         <Txt variant="body" color="soft">
-          {t('Loans, claims and requests you made in this demo will be cleared.', 'Mabubura ang mga loan, claim at request na ginawa mo sa demo.')}
+          {server
+            ? t('The demo server goes back to its original sample records. Loans, claims and requests made on it will be cleared.', 'Babalik ang demo server sa orihinal nitong sample records. Mabubura ang mga loan, claim at request na ginawa rito.')
+            : t('Loans, claims and requests you made in this demo will be cleared.', 'Mabubura ang mga loan, claim at request na ginawa mo sa demo.')}
         </Txt>
       </Dialog>
     </Screen>
@@ -344,11 +369,12 @@ function CardDialog({open, onClose, name, id, agency}: {open: boolean; onClose: 
   );
 }
 
-function ContactSheet({open, onClose, mobile, email, onSave}: {open: boolean; onClose: () => void; mobile: string; email: string; onSave: (m: string, e: string) => void}) {
+function ContactSheet({open, onClose, mobile, email, onSave}: {open: boolean; onClose: () => void; mobile: string; email: string; onSave: (m: string, e: string) => Promise<void>}) {
   const t = useT();
   const [m, setM] = useState(mobile);
   const [e, setE] = useState(email);
   const [err, setErr] = useState<{m?: string; e?: string}>({});
+  const [busy, setBusy] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
   // Start from the saved details each time the sheet opens.
   if (open !== wasOpen) {
@@ -359,14 +385,27 @@ function ContactSheet({open, onClose, mobile, email, onSave}: {open: boolean; on
       setErr({});
     }
   }
-  const save = () => {
+  const mobileError = t('Enter an 11-digit mobile number, like 0917 123 4567.', 'Ilagay ang 11-digit na mobile number, gaya ng 0917 123 4567.');
+  const emailError = t('Write an email address with an @, or leave it blank.', 'Isulat ang email na may @, o iwanang blangko.');
+  const save = async () => {
     const x: typeof err = {};
-    if (m.replace(/\D/g, '').length !== 11) {x.m = t('Enter an 11-digit mobile number, like 0917 123 4567.', 'Ilagay ang 11-digit na mobile number, gaya ng 0917 123 4567.');}
-    if (e && !/^\S+@\S+\.\S+$/.test(e.trim())) {x.e = t('Write an email address with an @, or leave it blank.', 'Isulat ang email na may @, o iwanang blangko.');}
+    if (m.replace(/\D/g, '').length !== 11) {x.m = mobileError;}
+    if (e && !/^\S+@\S+\.\S+$/.test(e.trim())) {x.e = emailError;}
     setErr(x);
     if (Object.keys(x).length) {return;}
-    onSave(m.trim(), e.trim());
-    onClose();
+    setBusy(true);
+    try {
+      await onSave(m.trim(), e.trim());
+      onClose();
+    } catch (problem) {
+      // The server names the field it could not accept.
+      const field = isApiError(problem) && problem.code === 'validation_failed' ? problem.details.field : null;
+      if (field === 'mobile') {setErr({m: mobileError});}
+      else if (field === 'email') {setErr({e: emailError});}
+      else {toast(errorMessage(problem, t), 'bad');}
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <Sheet
@@ -376,8 +415,8 @@ function ContactSheet({open, onClose, mobile, email, onSave}: {open: boolean; on
       subtitle={t('We send codes and updates to this mobile number.', 'Dito namin ipinapadala ang mga code at update.')}
       footer={
         <>
-          <Button title={t('Save', 'I-save')} onPress={save} />
-          <Button title={t('Cancel', 'Kanselahin')} variant="quiet" onPress={onClose} />
+          <Button title={t('Save', 'I-save')} busy={busy} onPress={save} />
+          <Button title={t('Cancel', 'Kanselahin')} variant="quiet" disabled={busy} onPress={onClose} />
         </>
       }>
       <TextField label={t('Mobile number', 'Mobile number')} value={m} onChangeText={setM} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" error={err.m} />
@@ -386,11 +425,12 @@ function ContactSheet({open, onClose, mobile, email, onSave}: {open: boolean; on
   );
 }
 
-function SharesSheet({open, onClose, benes, onSave}: {open: boolean; onClose: () => void; benes: Beneficiary[]; onSave: (b: Beneficiary[]) => void}) {
+function SharesSheet({open, onClose, benes, onSave}: {open: boolean; onClose: () => void; benes: Beneficiary[]; onSave: (b: Beneficiary[]) => Promise<void>}) {
   const t = useT();
   const {colors, type} = useTheme();
   const [vals, setVals] = useState<Record<string, string>>({});
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -401,13 +441,21 @@ function SharesSheet({open, onClose, benes, onSave}: {open: boolean; onClose: ()
   }
   const valueOf = (b: Beneficiary) => Number(vals[b.id] ?? b.share) || 0;
   const total = benes.reduce((s, b) => s + valueOf(b), 0);
-  const save = () => {
+  const save = async () => {
     if (total !== 100) {
       setErr(t(`The shares add up to ${total}%. Change them so they add up to 100%.`, `Ang kabuuan ay ${total}%. Baguhin para maging 100%.`));
       return;
     }
-    onSave(benes.map(b => ({...b, share: valueOf(b)})));
-    onClose();
+    setBusy(true);
+    try {
+      await onSave(benes.map(b => ({...b, share: valueOf(b)})));
+      onClose();
+    } catch (problem) {
+      if (isApiError(problem) && problem.code === 'shares_must_total_100') {setErr(errorMessage(problem, t));}
+      else {toast(errorMessage(problem, t), 'bad');}
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <Sheet
@@ -417,8 +465,8 @@ function SharesSheet({open, onClose, benes, onSave}: {open: boolean; onClose: ()
       subtitle={t('The shares must add up to 100%.', 'Ang hatian ay dapat 100%.')}
       footer={
         <>
-          <Button title={t('Save shares', 'I-save ang hatian')} onPress={save} />
-          <Button title={t('Cancel', 'Kanselahin')} variant="quiet" onPress={onClose} />
+          <Button title={t('Save shares', 'I-save ang hatian')} busy={busy} onPress={save} />
+          <Button title={t('Cancel', 'Kanselahin')} variant="quiet" disabled={busy} onPress={onClose} />
         </>
       }>
       {benes.map(b => (
@@ -461,12 +509,11 @@ function SharesSheet({open, onClose, benes, onSave}: {open: boolean; onClose: ()
 
 function PinSheet({open, onClose}: {open: boolean; onClose: () => void}) {
   const t = useT();
-  const pin = useSession(s => s.pin);
-  const setPin = useSession(s => s.setPin);
   const [cur, setCur] = useState('');
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
   const [err, setErr] = useState<{cur?: string; p1?: string; p2?: string}>({});
+  const [busy, setBusy] = useState(false);
   const close = () => {
     setCur('');
     setP1('');
@@ -474,14 +521,26 @@ function PinSheet({open, onClose}: {open: boolean; onClose: () => void}) {
     setErr({});
     onClose();
   };
-  const save = () => {
-    if (cur !== pin) {return setErr({cur: t('Your current PIN is not right.', 'Mali ang kasalukuyang PIN.')});}
+  const save = async () => {
+    // A current PIN that is not 6 numbers cannot be right (and is never sent).
+    if (!/^\d{6}$/.test(cur)) {return setErr({cur: t('Your current PIN is not right.', 'Mali ang kasalukuyang PIN.')});}
     if (!/^\d{6}$/.test(p1)) {return setErr({p1: t('Your new PIN needs exactly 6 numbers.', 'Ang bagong PIN ay dapat may 6 na numero.')});}
     if (/^(\d)\1{5}$/.test(p1) || p1 === '123456' || p1 === '654321') {return setErr({p1: t('Choose a PIN that is harder to guess than repeated or counting numbers.', 'Pumili ng PIN na hindi madaling hulaan.')});}
     if (p1 !== p2) {return setErr({p2: t('The two new PINs are not the same.', 'Hindi magkapareho ang dalawang bagong PIN.')});}
-    setPin(p1);
-    close();
-    toast(t('Your PIN is changed', 'Napalitan na ang PIN'));
+    setErr({});
+    setBusy(true);
+    try {
+      await memberApi.changePin(cur, p1);
+      close();
+      toast(t('Your PIN is changed', 'Napalitan na ang PIN'));
+    } catch (e) {
+      const c = isApiError(e) ? e.code : null;
+      if (c === 'pin_incorrect') {setErr({cur: errorMessage(e, t)});}
+      else if (c === 'pin_too_simple') {setErr({p1: errorMessage(e, t)});}
+      else {toast(errorMessage(e, t), 'bad');}
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <Sheet
@@ -491,8 +550,8 @@ function PinSheet({open, onClose}: {open: boolean; onClose: () => void}) {
       subtitle={t('Six numbers that are easy for you to remember and hard for others to guess.', 'Anim na numero na madali mong maaalala at mahirap hulaan ng iba.')}
       footer={
         <>
-          <Button title={t('Save my new PIN', 'I-save ang bagong PIN')} onPress={save} />
-          <Button title={t('Cancel', 'Kanselahin')} variant="quiet" onPress={close} />
+          <Button title={t('Save my new PIN', 'I-save ang bagong PIN')} busy={busy} onPress={save} />
+          <Button title={t('Cancel', 'Kanselahin')} variant="quiet" disabled={busy} onPress={close} />
         </>
       }>
       <PinField label={t('Current PIN', 'Kasalukuyang PIN')} value={cur} onChange={setCur} error={err.cur} />

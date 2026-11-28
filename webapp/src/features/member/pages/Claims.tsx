@@ -5,7 +5,7 @@ import { date, peso } from "@/lib/format";
 import { useLang, useT } from "@/lib/i18n";
 import { BENEFIT_BY_ID, BENEFIT_TYPES } from "@/data/reference";
 import type { Claim } from "@/data/types";
-import { useClaimsFor, useCurrentMember, useSimulatedLoad } from "@/store/hooks";
+import { useClaimsFor, useCurrentMember, useLoad } from "@/store/hooks";
 import { CLAIM_STATUS } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { HelpLink } from "../parts/Help";
@@ -18,7 +18,7 @@ export default function Claims() {
   const t = useT();
   const member = useCurrentMember();
   const claims = useClaimsFor(member.id);
-  const load = useSimulatedLoad();
+  const load = useLoad();
 
   const sorted = useMemo(() => [...claims].sort((a, b) => b.filedAt.localeCompare(a.filedAt)), [claims]);
   const open = sorted.filter((c) => OPEN_CLAIM.includes(c.status));

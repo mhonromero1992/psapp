@@ -1,11 +1,12 @@
 import React, {useEffect, useState} from 'react';
 import {Linking, StyleSheet, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, memberApi} from '../../api';
 import {Button, Card, Icon, RadioCards, SelectField, Sheet, TextField, Txt} from '../../components/ui';
 import {OFFICE_BY_ID} from '../../data/reference';
 import {useT} from '../../lib/i18n';
-import {useDB} from '../../store/db';
-import {useCurrentMember} from '../../store/hooks';
+import {useCurrentMember, useIsServer} from '../../store/hooks';
+import {useLive} from '../../store/live';
 import {useSession} from '../../store/session';
 import {toast, useUi} from '../../store/ui';
 
@@ -29,9 +30,12 @@ export function HelpSheet() {
   const topicFromUi = useUi(s => s.helpTopic);
   const close = useUi(s => s.closeHelp);
   const signedIn = !!useSession(s => s.user);
+  const server = useIsServer();
+  const hasRecords = useLive(s => !!s.snapshot);
   const fallback = useCurrentMember();
-  const member = signedIn ? fallback : null;
-  const requestCallback = useDB(s => s.requestCallback);
+  // The member's own details once their records are here; otherwise (signed out, or the server's
+  // records have not arrived) we ask for a name and mobile number and show the head office.
+  const member = signedIn && (!server || hasRecords) ? fallback : null;
   const office = OFFICE_BY_ID[member?.officeId ?? 'HO'] ?? OFFICE_BY_ID.HO;
 
   const [topic, setTopic] = useState(topicFromUi);
@@ -53,7 +57,7 @@ export function HelpSheet() {
     }
   }, [open, topicFromUi, member?.mobile]);
 
-  const submit = () => {
+  const submit = async () => {
     const e: typeof errors = {};
     if (!when) {e.when = t('Choose a time for our call.', 'Pumili ng oras para sa tawag.');}
     if (!member && name.trim().length < 3) {e.name = t('Enter your full name.', 'Ilagay ang iyong buong pangalan.');}
@@ -61,13 +65,16 @@ export function HelpSheet() {
     setErrors(e);
     if (Object.keys(e).length) {return;}
     setBusy(true);
-    setTimeout(() => {
-      const label = when === 'morning' ? t('Tomorrow morning', 'Bukas ng umaga') : t('This afternoon', 'Mamayang hapon');
-      requestCallback({memberId: member?.id ?? null, name: member ? `${member.firstName} ${member.lastName}` : name.trim(), mobile, topic, when: label});
-      setBusy(false);
+    const label = when === 'morning' ? t('Tomorrow morning', 'Bukas ng umaga') : t('This afternoon', 'Mamayang hapon');
+    try {
+      await memberApi.requestCallback({memberId: member?.id ?? null, name: member ? `${member.firstName} ${member.lastName}` : name.trim(), mobile, topic, when: label});
       setSent(label);
       toast(t('Call back requested', 'Na-request na ang tawag'), 'ok', `${label} · ${mobile}`);
-    }, 700);
+    } catch (err) {
+      toast(errorMessage(err, t), 'bad');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

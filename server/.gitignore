@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Runtime files (uploads) at the server root only; src/shared/data is source code.
+/data/
+.env
+*.log

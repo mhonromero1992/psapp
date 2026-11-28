@@ -1,10 +1,11 @@
 import React, {useMemo, useState} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {errorMessage, memberApi} from '../../api';
 import {Button, Card, Icon, Sheet, Txt} from '../../components/ui';
 import {BENEFIT_BY_ID, LOAN_PRODUCT_BY_ID} from '../../data/reference';
 import type {ClaimStatus, LoanStatus} from '../../data/types';
-import {useDB} from '../../store/db';
+import {useT} from '../../lib/i18n';
 import {useClaimsFor, useCurrentMember, useLoansFor} from '../../store/hooks';
 import {usePrefs} from '../../store/prefs';
 import {toast} from '../../store/ui';
@@ -16,10 +17,12 @@ const CLAIM_WORDS: Record<ClaimStatus, string> = {submitted: 'Filed', docs_revie
 
 /**
  * Presenter tools (opt-in, in More): there is no back office in this prototype, so a presenter can
- * play PSMBFI's part and move a loan or claim to its next step. The member then sees the new status,
- * the notification and, at the end, the payout. English only: it is for the presenter, not members.
+ * play PSMBFI's part and move a loan or claim to its next step (in the sample data, or through a demo
+ * server's presenter tools). The member then sees the new status, the notification and, at the end,
+ * the payout. English only: it is for the presenter, not members.
  */
 export function PresenterTools() {
+  const t = useT();
   const on = usePrefs(s => s.presenter);
   const setOn = usePrefs(s => s.setPresenter);
   const [open, setOpen] = useState(false);
@@ -27,11 +30,24 @@ export function PresenterTools() {
   const member = useCurrentMember();
   const loans = useLoansFor(member.id);
   const claims = useClaimsFor(member.id);
-  const setLoanStatus = useDB(s => s.setLoanStatus);
-  const setClaimStatus = useDB(s => s.setClaimStatus);
+  /** The loan or claim whose button was pressed, while PSMBFI's part plays out. */
+  const [moving, setMoving] = useState<string | null>(null);
   const openLoans = useMemo(() => loans.filter(l => LOAN_NEXT[l.status]), [loans]);
   const openClaims = useMemo(() => claims.filter(c => CLAIM_NEXT[c.status]), [claims]);
   if (!on) {return null;}
+
+  const move = async (id: string, words: string, run: () => Promise<void>) => {
+    setMoving(id);
+    try {
+      await run();
+      toast(`Moved to: ${words}`, 'info');
+    } catch (e) {
+      // Errors are worded for members, in the app's language.
+      toast(errorMessage(e, t), 'bad');
+    } finally {
+      setMoving(null);
+    }
+  };
   return (
     <>
       <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Presenter tools" style={[styles.fab, {bottom: insets.bottom + 96}]}>
@@ -51,7 +67,7 @@ export function PresenterTools() {
               <Txt variant="small" color="soft">
                 Now: {LOAN_WORDS[l.status]}
               </Txt>
-              <Button title={`Move to ${LOAN_WORDS[next].toLowerCase()}`} icon="forwardStep" variant="secondary" size="md" onPress={() => { setLoanStatus(l.id, next, {name: 'PSMBFI Loans (demo)', role: 'Presenter'}); toast(`Moved to: ${LOAN_WORDS[next]}`, 'info'); }} />
+              <Button title={`Move to ${LOAN_WORDS[next].toLowerCase()}`} icon="forwardStep" variant="secondary" size="md" busy={moving === l.id} disabled={moving !== null && moving !== l.id} onPress={() => move(l.id, LOAN_WORDS[next], () => memberApi.presenter.advanceLoan(l, next))} />
             </Card>
           );
         })}
@@ -65,7 +81,7 @@ export function PresenterTools() {
               <Txt variant="small" color="soft">
                 Now: {CLAIM_WORDS[c.status]}
               </Txt>
-              <Button title={`Move to ${CLAIM_WORDS[next].toLowerCase()}`} icon="forwardStep" variant="secondary" size="md" onPress={() => { setClaimStatus(c.id, next, {name: 'PSMBFI Claims (demo)', role: 'Presenter'}); toast(`Moved to: ${CLAIM_WORDS[next]}`, 'info'); }} />
+              <Button title={`Move to ${CLAIM_WORDS[next].toLowerCase()}`} icon="forwardStep" variant="secondary" size="md" busy={moving === c.id} disabled={moving !== null && moving !== c.id} onPress={() => move(c.id, CLAIM_WORDS[next], () => memberApi.presenter.advanceClaim(c, next))} />
             </Card>
           );
         })}

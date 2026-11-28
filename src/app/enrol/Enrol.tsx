@@ -3,13 +3,14 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AccessibilityInfo, ScrollView, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, memberApi} from '../../api';
 import {BladeMark, Lockup} from '../../components/brand/Brand';
 import {Button, Card, Checkbox, DateField, Dialog, FieldFrame, Icon, money, MoneyField, PhotoPicker, ProgressBar, RadioCards, Screen, SelectField, SignaturePad, StepHeader, TextField, Txt, type Photo} from '../../components/ui';
 import {AGENCIES, AGENCY_BY_CODE, MEP_RATE, RANKS} from '../../data/reference';
 import type {AgencyCode} from '../../data/types';
 import {useT} from '../../lib/i18n';
 import type {RootStackParamList} from '../../navigations/types';
-import {useDB} from '../../store/db';
+import {toast} from '../../store/ui';
 import {HelpLink} from '../shared/Help';
 import {nowMs} from '../shared/text';
 
@@ -51,7 +52,6 @@ export default function Enrol() {
   const {colors, scale} = useTheme();
   const nav = useNavigation<StackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, 'Enrol'>>();
-  const submitEnrolment = useDB(s => s.submitEnrolment);
   const initialAgency = (AGENCIES.find(a => a.code === route.params?.agency)?.code ?? '') as AgencyCode | '';
 
   // Scrolling: back to the top on a new step; down to the first problem on Continue.
@@ -200,32 +200,40 @@ export default function Enrol() {
     return false;
   };
 
-  const next = () => {
+  const next = async () => {
     if (!validate(step)) {return;}
     if (step < TOTAL - 1) {
       go(step + 1);
       return;
     }
     setBusy(true);
-    setTimeout(() => {
-      const res = submitEnrolment({
-        firstName: first.trim(),
-        middleInitial: mi.trim().slice(0, 1).toUpperCase(),
-        lastName: last.trim(),
-        rank,
-        agency: agency as AgencyCode,
-        unit: unit.trim(),
-        basePay: pay as number,
-        mobile: mobile.trim(),
-        email: email.trim(),
-        idType: idLabel?.[1] ?? idType,
-        beneficiaries: benes.length,
-        via: 'Member App',
-      });
-      setBusy(false);
+    try {
+      const res = await memberApi.submitEnrolment(
+        {
+          firstName: first.trim(),
+          middleInitial: mi.trim().slice(0, 1).toUpperCase(),
+          lastName: last.trim(),
+          rank,
+          agency: agency as AgencyCode,
+          unit: unit.trim(),
+          basePay: pay as number,
+          mobile: mobile.trim(),
+          email: email.trim(),
+          idType: idLabel?.[1] ?? idType,
+          beneficiaries: benes.length,
+          via: 'Member App',
+        },
+        // The original photos, uploaded with the server data source.
+        [...idPhoto.slice(0, 1).map(p => ({name: p.name, kind: 'ID', uri: p.uri, type: p.type})), ...selfie.slice(0, 1).map(p => ({name: p.name, kind: 'Selfie', uri: p.uri, type: p.type}))],
+      );
       setDone(res.id);
       scrollRef.current?.scrollTo({y: 0, animated: false});
-    }, 900);
+    } catch (e) {
+      // Nothing is lost: the review and every answer stay as they are.
+      toast(errorMessage(e, t), 'bad');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const runCheck = () => {

@@ -10,16 +10,37 @@ export interface SessionUser {
   scope: string;
 }
 
+/** Fingerprint sign-in registered with the PS-ACCESS server for this phone (data source "server"). */
+export interface TrustedDevice {
+  memberId: string;
+  firstName: string;
+  /** Kept behind the fingerprint prompt. Production: a Keystore / Secure Enclave key instead of a secret. */
+  secret: string;
+}
+
 interface SessionState {
   user: SessionUser | null;
-  /** Fingerprint sign-in turned on for a member on this phone (simulated in the prototype). */
+  /** Fingerprint sign-in turned on for a member on this phone (simulated, sample data). */
   biometric: Record<string, boolean>;
   /** The sample member's PIN (changeable in the demo). */
   pin: string;
+  /** Server data source: the member whose fingerprint sign-in is registered on this phone. */
+  device: TrustedDevice | null;
+  /**
+   * Server data source: the refresh token, so a member stays signed in when the app is closed (the
+   * access token lives in memory only). Before go-live it moves to the Keychain / Android Keystore
+   * (react-native-keychain), together with the fingerprint secret above.
+   */
+  refreshToken: string | null;
+  /** Random per install, made on first use by the member service (api/index.ts). */
+  deviceId: string | null;
   signIn: (u: SessionUser) => void;
   signOut: () => void;
   setBiometric: (id: string, on: boolean) => void;
   setPin: (pin: string) => void;
+  setDevice: (d: TrustedDevice | null) => void;
+  setRefreshToken: (token: string | null) => void;
+  setDeviceId: (id: string) => void;
 }
 
 export const useSession = create<SessionState>()(
@@ -28,11 +49,19 @@ export const useSession = create<SessionState>()(
       user: null,
       biometric: {'PSM-2012-004512': true},
       pin: '123456',
+      device: null,
+      refreshToken: null,
+      deviceId: null,
       signIn: user => set({user}),
       signOut: () => set({user: null}),
       setBiometric: (id, on) => set(s => ({biometric: {...s.biometric, [id]: on}})),
       setPin: pin => set({pin}),
+      setDevice: device => set({device}),
+      setRefreshToken: refreshToken => set({refreshToken}),
+      setDeviceId: deviceId => set({deviceId}),
     }),
+    // `device`, `refreshToken` and `deviceId` were added without a version change: sessions stored
+    // before them take the defaults (null).
     {name: 'psaccess.session', version: 1, storage: appStorage},
   ),
 );

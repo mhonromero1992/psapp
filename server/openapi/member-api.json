@@ -1,0 +1,5706 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PS-ACCESS Member API",
+    "version": "0.1.0",
+    "description": "The API the PS-ACCESS Member App (phone and web) uses. Member records come from PSMBFI's on-prem systems through the Core Gateway (see openapi/core-gateway.json and docs/INTEGRATION.md). Errors: { error: { code, message, messageFil, details, requestId } }."
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token from /v1/auth/verify (15 minutes)"
+      },
+      "integrationKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "INTEGRATION_API_KEY, for PSMBFI's on-prem connector"
+      }
+    },
+    "schemas": {
+      "OtpChallenge": {
+        "type": "object",
+        "required": [
+          "challengeId",
+          "maskedMobile",
+          "expiresAt",
+          "resendAfter"
+        ],
+        "properties": {
+          "challengeId": {
+            "type": "string"
+          },
+          "maskedMobile": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "resendAfter": {
+            "type": "integer"
+          },
+          "devCode": {
+            "type": "string",
+            "description": "Demo servers only (SMS_MODE=console). Never in production."
+          }
+        },
+        "title": "OtpChallenge"
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "messageFil": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": {}
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "title": "Error"
+      },
+      "SessionUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "title",
+          "scope"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "title": "SessionUser"
+      },
+      "AuthSession": {
+        "type": "object",
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresIn",
+          "tokenType",
+          "user",
+          "biometric"
+        ],
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "integer"
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/SessionUser"
+          },
+          "biometric": {
+            "type": "boolean"
+          }
+        },
+        "title": "AuthSession"
+      },
+      "AuthTokens": {
+        "type": "object",
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresIn",
+          "tokenType"
+        ],
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "integer"
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          }
+        },
+        "title": "AuthTokens"
+      },
+      "Beneficiary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "relation",
+          "birthDate",
+          "share",
+          "dependentCover"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "Spouse",
+              "Child",
+              "Parent",
+              "Sibling"
+            ]
+          },
+          "birthDate": {
+            "type": "string"
+          },
+          "share": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "dependentCover": {
+            "type": "boolean"
+          }
+        },
+        "title": "Beneficiary"
+      },
+      "PayoutAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "provider",
+          "accountName",
+          "accountNo",
+          "primary",
+          "verified"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "ewallet"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "accountNo": {
+            "type": "string"
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "title": "PayoutAccount"
+      },
+      "Member": {
+        "type": "object",
+        "required": [
+          "id",
+          "firstName",
+          "middleInitial",
+          "lastName",
+          "sex",
+          "birthDate",
+          "rank",
+          "category",
+          "agency",
+          "unit",
+          "officeId",
+          "joinedAt",
+          "status",
+          "basePay",
+          "mobile",
+          "email",
+          "city",
+          "province",
+          "beneficiaries",
+          "payoutAccounts",
+          "atdOnFile",
+          "kycVerified",
+          "dpaConsentAt",
+          "missedMonths"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleInitial": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "F",
+              "M"
+            ]
+          },
+          "birthDate": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "uniformed",
+              "civilian"
+            ]
+          },
+          "agency": {
+            "type": "string",
+            "enum": [
+              "PNP",
+              "BFP",
+              "PCG",
+              "BuCor",
+              "BI",
+              "OTS",
+              "MMDA",
+              "LTO",
+              "NAMRIA",
+              "PPSC",
+              "DENR",
+              "NAPOLCOM",
+              "PDEA",
+              "LTFRB",
+              "SBMA",
+              "PNPA"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "officeId": {
+            "type": "string"
+          },
+          "joinedAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "pending",
+              "lapsed",
+              "retired"
+            ]
+          },
+          "basePay": {
+            "type": "number"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "province": {
+            "type": "string"
+          },
+          "beneficiaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Beneficiary"
+            }
+          },
+          "payoutAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutAccount"
+            }
+          },
+          "atdOnFile": {
+            "type": "boolean"
+          },
+          "kycVerified": {
+            "type": "boolean"
+          },
+          "dpaConsentAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missedMonths": {
+            "type": "integer"
+          }
+        },
+        "title": "Member"
+      },
+      "EquitySummary": {
+        "type": "object",
+        "required": [
+          "equityValue",
+          "totalContributions",
+          "dividends",
+          "months",
+          "monthly",
+          "history"
+        ],
+        "properties": {
+          "equityValue": {
+            "type": "number"
+          },
+          "totalContributions": {
+            "type": "number"
+          },
+          "dividends": {
+            "type": "number"
+          },
+          "months": {
+            "type": "integer"
+          },
+          "monthly": {
+            "type": "number"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "period",
+                "equity",
+                "contributed"
+              ],
+              "properties": {
+                "period": {
+                  "type": "string"
+                },
+                "equity": {
+                  "type": "number"
+                },
+                "contributed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "title": "EquitySummary"
+      },
+      "Contribution": {
+        "type": "object",
+        "required": [
+          "period",
+          "amount",
+          "postedAt",
+          "source",
+          "reference"
+        ],
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "postedAt": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ATD",
+              "Over the counter",
+              "Online"
+            ]
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "title": "Contribution"
+      },
+      "CoverageLine": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "labelFil",
+          "amount",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "labelFil": {
+            "type": "string"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "title": "CoverageLine"
+      },
+      "TimelineEvent": {
+        "type": "object",
+        "required": [
+          "at",
+          "label"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "title": "TimelineEvent"
+      },
+      "Loan": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "productId",
+          "principal",
+          "rate",
+          "termMonths",
+          "monthly",
+          "purpose",
+          "appliedAt",
+          "status",
+          "channel",
+          "officeId",
+          "payoutAccountId",
+          "payoutLabel",
+          "releasedAt",
+          "paidInstallments",
+          "balance",
+          "timeline",
+          "makerName",
+          "checkerName",
+          "risk"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string",
+            "enum": [
+              "SLP",
+              "KAB",
+              "EML",
+              "CAL",
+              "MPL",
+              "POL"
+            ]
+          },
+          "principal": {
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "termMonths": {
+            "type": "integer"
+          },
+          "monthly": {
+            "type": "number"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "appliedAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "evaluation",
+              "approved",
+              "for_release",
+              "released",
+              "paid",
+              "returned",
+              "rejected"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "Member App",
+              "Member portal",
+              "RSO counter"
+            ]
+          },
+          "officeId": {
+            "type": "string"
+          },
+          "payoutAccountId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payoutLabel": {
+            "type": "string"
+          },
+          "releasedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paidInstallments": {
+            "type": "integer"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            }
+          },
+          "makerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "syncState": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "synced"
+            ]
+          }
+        },
+        "title": "Loan"
+      },
+      "ClaimDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "verified",
+              "reupload"
+            ]
+          },
+          "preview": {
+            "type": "string"
+          }
+        },
+        "title": "ClaimDocument"
+      },
+      "Claim": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "type",
+          "claimantName",
+          "claimantRelation",
+          "incidentDate",
+          "filedAt",
+          "amountClaimed",
+          "amountApproved",
+          "status",
+          "documents",
+          "timeline",
+          "description",
+          "assignee",
+          "payoutLabel",
+          "officeId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "AHB",
+              "IHB",
+              "WIA",
+              "KIA",
+              "DEATH",
+              "DISABILITY",
+              "DFI",
+              "MER"
+            ]
+          },
+          "claimantName": {
+            "type": "string"
+          },
+          "claimantRelation": {
+            "type": "string",
+            "enum": [
+              "Member",
+              "Spouse",
+              "Child",
+              "Parent",
+              "Sibling"
+            ]
+          },
+          "incidentDate": {
+            "type": "string"
+          },
+          "filedAt": {
+            "type": "string"
+          },
+          "amountClaimed": {
+            "type": "number"
+          },
+          "amountApproved": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "docs_review",
+              "evaluation",
+              "approved",
+              "for_payout",
+              "paid",
+              "returned",
+              "denied"
+            ]
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimDocument"
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "confinementDays": {
+            "type": "integer"
+          },
+          "hospital": {
+            "type": "string"
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "payoutLabel": {
+            "type": "string"
+          },
+          "officeId": {
+            "type": "string"
+          },
+          "syncState": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "synced"
+            ]
+          }
+        },
+        "title": "Claim"
+      },
+      "Payout": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "memberName",
+          "kind",
+          "refId",
+          "amount",
+          "provider",
+          "channel",
+          "account",
+          "status",
+          "batchId",
+          "createdAt",
+          "settledAt",
+          "reference"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "memberName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Loan proceeds",
+              "Claim benefit",
+              "Refund",
+              "Experience refund"
+            ]
+          },
+          "refId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "ewallet"
+            ]
+          },
+          "account": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "for_approval",
+              "approved",
+              "sent",
+              "settled",
+              "failed"
+            ]
+          },
+          "batchId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "settledAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "Payout"
+      },
+      "AppNotification": {
+        "type": "object",
+        "required": [
+          "id",
+          "audience",
+          "targetId",
+          "title",
+          "body",
+          "at",
+          "read",
+          "link",
+          "tone"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "member"
+            ]
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "titleFil": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "bodyFil": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "info",
+              "positive",
+              "caution",
+              "negative"
+            ]
+          }
+        },
+        "title": "AppNotification"
+      },
+      "AssistRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "kind",
+          "topic",
+          "details",
+          "preferredDate",
+          "status",
+          "createdAt",
+          "handler",
+          "nextStep"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "legal",
+              "travel"
+            ]
+          },
+          "topic": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "preferredDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "scheduled",
+              "in_progress",
+              "closed"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "handler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextStep": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "syncState": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "synced"
+            ]
+          }
+        },
+        "title": "AssistRequest"
+      },
+      "MemberSnapshot": {
+        "type": "object",
+        "required": [
+          "member",
+          "equity",
+          "contributions",
+          "coverage",
+          "loans",
+          "claims",
+          "payouts",
+          "notifications",
+          "assist",
+          "asOf",
+          "stale"
+        ],
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "equity": {
+            "$ref": "#/components/schemas/EquitySummary"
+          },
+          "contributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Contribution"
+            }
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoverageLine"
+            }
+          },
+          "loans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Loan"
+            }
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            }
+          },
+          "payouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Payout"
+            }
+          },
+          "notifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppNotification"
+            }
+          },
+          "assist": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistRequest"
+            }
+          },
+          "asOf": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "title": "MemberSnapshot"
+      },
+      "MemberExport": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MemberSnapshot"
+          },
+          {
+            "type": "object",
+            "required": [
+              "exportedAt",
+              "note"
+            ],
+            "properties": {
+              "exportedAt": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "title": "MemberExport"
+      },
+      "UploadResult": {
+        "type": "object",
+        "required": [
+          "uploadId",
+          "name",
+          "contentType",
+          "size"
+        ],
+        "properties": {
+          "uploadId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          }
+        },
+        "title": "UploadResult"
+      },
+      "CallbackRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "name",
+          "mobile",
+          "topic",
+          "when",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "title": "CallbackRequest"
+      },
+      "Enrolment": {
+        "type": "object",
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "middleInitial",
+          "rank",
+          "agency",
+          "unit",
+          "basePay",
+          "mobile",
+          "email",
+          "submittedAt",
+          "status",
+          "via",
+          "idType",
+          "idMatch",
+          "mafSigned",
+          "atdSigned",
+          "beneficiaries"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "middleInitial": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "string"
+          },
+          "agency": {
+            "type": "string",
+            "enum": [
+              "PNP",
+              "BFP",
+              "PCG",
+              "BuCor",
+              "BI",
+              "OTS",
+              "MMDA",
+              "LTO",
+              "NAMRIA",
+              "PPSC",
+              "DENR",
+              "NAPOLCOM",
+              "PDEA",
+              "LTFRB",
+              "SBMA",
+              "PNPA"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "basePay": {
+            "type": "number"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "id_check",
+              "for_approval",
+              "approved",
+              "returned"
+            ]
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "Member App",
+              "Agency coordinator",
+              "RSO counter"
+            ]
+          },
+          "idType": {
+            "type": "string"
+          },
+          "idMatch": {
+            "type": "number"
+          },
+          "mafSigned": {
+            "type": "boolean"
+          },
+          "atdSigned": {
+            "type": "boolean"
+          },
+          "beneficiaries": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "title": "Enrolment"
+      },
+      "Agency": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "uniformed",
+          "payrollOffice"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "PNP",
+              "BFP",
+              "PCG",
+              "BuCor",
+              "BI",
+              "OTS",
+              "MMDA",
+              "LTO",
+              "NAMRIA",
+              "PPSC",
+              "DENR",
+              "NAPOLCOM",
+              "PDEA",
+              "LTFRB",
+              "SBMA",
+              "PNPA"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uniformed": {
+            "type": "boolean"
+          },
+          "payrollOffice": {
+            "type": "string"
+          }
+        },
+        "title": "Agency"
+      },
+      "Office": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "region",
+          "city",
+          "street",
+          "hours",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "street": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "head",
+              "rso"
+            ]
+          }
+        },
+        "title": "Office"
+      },
+      "LoanProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "short",
+          "purpose",
+          "purposeFil",
+          "maxAmount",
+          "minAmount",
+          "rate",
+          "terms",
+          "processingDays",
+          "eligibility",
+          "requirements",
+          "ribbon"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "SLP",
+              "KAB",
+              "EML",
+              "CAL",
+              "MPL",
+              "POL"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "short": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "purposeFil": {
+            "type": "string"
+          },
+          "maxAmount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minAmount": {
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "processingDays": {
+            "type": "integer"
+          },
+          "eligibility": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ribbon": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "title": "LoanProduct"
+      },
+      "BenefitType": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "nameFil",
+          "description",
+          "schedule",
+          "documents",
+          "filer"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "AHB",
+              "IHB",
+              "WIA",
+              "KIA",
+              "DEATH",
+              "DISABILITY",
+              "DFI",
+              "MER"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameFil": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "filer": {
+            "type": "string",
+            "enum": [
+              "member",
+              "beneficiary"
+            ]
+          }
+        },
+        "title": "BenefitType"
+      },
+      "ReferenceData": {
+        "type": "object",
+        "required": [
+          "agencies",
+          "offices",
+          "loanProducts",
+          "benefitTypes",
+          "banks",
+          "ewallets",
+          "mepRate"
+        ],
+        "properties": {
+          "agencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Agency"
+            }
+          },
+          "offices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Office"
+            }
+          },
+          "loanProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoanProduct"
+            }
+          },
+          "benefitTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BenefitType"
+            }
+          },
+          "banks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ewallets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mepRate": {
+            "type": "number"
+          }
+        },
+        "title": "ReferenceData"
+      },
+      "HealthReport": {
+        "type": "object",
+        "required": [
+          "status",
+          "version",
+          "core",
+          "outbox",
+          "devTools",
+          "time"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "core": {
+            "type": "object",
+            "required": [
+              "mode",
+              "reachable",
+              "latencyMs"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "mock",
+                  "http",
+                  "relay"
+                ]
+              },
+              "reachable": {
+                "type": "boolean"
+              },
+              "latencyMs": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "outbox": {
+            "type": "object",
+            "required": [
+              "pending",
+              "failed"
+            ],
+            "properties": {
+              "pending": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              }
+            }
+          },
+          "devTools": {
+            "type": "boolean"
+          },
+          "time": {
+            "type": "string"
+          }
+        },
+        "title": "HealthReport"
+      },
+      "LoanUpdated": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "type",
+          "memberId",
+          "loan"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Unique per event; repeats are ignored"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "loan.updated"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "loan": {
+            "$ref": "#/components/schemas/Loan"
+          },
+          "previousStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "submitted",
+                  "evaluation",
+                  "approved",
+                  "for_release",
+                  "released",
+                  "paid",
+                  "returned",
+                  "rejected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "title": "LoanUpdated"
+      },
+      "ClaimUpdated": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "type",
+          "memberId",
+          "claim"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Unique per event; repeats are ignored"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "claim.updated"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "claim": {
+            "$ref": "#/components/schemas/Claim"
+          },
+          "previousStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "submitted",
+                  "docs_review",
+                  "evaluation",
+                  "approved",
+                  "for_payout",
+                  "paid",
+                  "returned",
+                  "denied"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "title": "ClaimUpdated"
+      },
+      "PayoutUpdated": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "type",
+          "memberId",
+          "payout"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Unique per event; repeats are ignored"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "payout.updated"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "payout": {
+            "$ref": "#/components/schemas/Payout"
+          }
+        },
+        "title": "PayoutUpdated"
+      },
+      "AssistUpdated": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "type",
+          "memberId",
+          "request"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Unique per event; repeats are ignored"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "assist.updated"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/AssistRequest"
+          }
+        },
+        "title": "AssistUpdated"
+      },
+      "MemberUpdated": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "type",
+          "memberId",
+          "member"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Unique per event; repeats are ignored"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "member.updated"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          }
+        },
+        "title": "MemberUpdated"
+      },
+      "ContributionPosted": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "type",
+          "memberId",
+          "contribution"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Unique per event; repeats are ignored"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "contribution.posted"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "contribution": {
+            "$ref": "#/components/schemas/Contribution"
+          },
+          "equity": {
+            "$ref": "#/components/schemas/EquitySummary"
+          }
+        },
+        "title": "ContributionPosted"
+      },
+      "EnrolmentUpdated": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "type",
+          "enrolment"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Unique per event; repeats are ignored"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "enrolment.updated"
+            ]
+          },
+          "enrolment": {
+            "$ref": "#/components/schemas/Enrolment"
+          }
+        },
+        "title": "EnrolmentUpdated"
+      },
+      "StaffMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "type",
+          "memberId",
+          "message"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Unique per event; repeats are ignored"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "message"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "object",
+            "required": [
+              "title",
+              "body",
+              "link",
+              "tone"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "titleFil": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "bodyFil": {
+                "type": "string"
+              },
+              "link": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "positive",
+                  "caution",
+                  "negative"
+                ]
+              }
+            }
+          }
+        },
+        "title": "StaffMessage"
+      },
+      "RelayMemberSnapshot": {
+        "type": "object",
+        "required": [
+          "id",
+          "occurredAt",
+          "type",
+          "memberId",
+          "snapshot"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Unique per event; repeats are ignored"
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "member.snapshot"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "snapshot": {
+            "type": "object",
+            "required": [
+              "member",
+              "equity",
+              "contributions",
+              "coverage",
+              "loans",
+              "claims",
+              "payouts",
+              "assist"
+            ],
+            "properties": {
+              "member": {
+                "$ref": "#/components/schemas/Member"
+              },
+              "equity": {
+                "$ref": "#/components/schemas/EquitySummary"
+              },
+              "contributions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Contribution"
+                }
+              },
+              "coverage": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CoverageLine"
+                }
+              },
+              "loans": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Loan"
+                }
+              },
+              "claims": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              },
+              "payouts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Payout"
+                }
+              },
+              "assist": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AssistRequest"
+                }
+              }
+            }
+          }
+        },
+        "title": "RelayMemberSnapshot"
+      },
+      "OutboxItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "ref",
+          "memberId",
+          "payload",
+          "status",
+          "attempts",
+          "nextAttemptAt",
+          "lastError",
+          "createdAt",
+          "deliveredAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "loan.submit",
+              "claim.submit",
+              "claim.document",
+              "assist.submit",
+              "callback.submit",
+              "enrolment.submit"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "memberId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payload": {
+            "description": "The command, as in openapi/core-gateway.json (LoanCommand, ClaimCommand, …)"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "delivered"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "failed"
+                ]
+              }
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "nextAttemptAt": {
+            "type": "number"
+          },
+          "lastError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "OutboxItem"
+      }
+    }
+  },
+  "paths": {
+    "/v1/auth/sign-in": {
+      "post": {
+        "summary": "Member ID or mobile + PIN; sends a one-time code by SMS",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "account",
+                  "pin",
+                  "deviceId"
+                ],
+                "properties": {
+                  "account": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 40
+                  },
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "description": "6 numbers"
+                  },
+                  "deviceId": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpChallenge"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/verify": {
+      "post": {
+        "summary": "Check the one-time code; opens a session",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "challengeId",
+                  "code",
+                  "deviceId"
+                ],
+                "properties": {
+                  "challengeId": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "description": "6-number one-time code"
+                  },
+                  "deviceId": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/resend": {
+      "post": {
+        "summary": "Send a new one-time code",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "challengeId"
+                ],
+                "properties": {
+                  "challengeId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpChallenge"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/refresh": {
+      "post": {
+        "summary": "New access token (the refresh token rotates)",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "refreshToken"
+                ],
+                "properties": {
+                  "refreshToken": {
+                    "type": "string",
+                    "minLength": 10
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokens"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/sign-out": {
+      "post": {
+        "summary": "End the session (needs only the refresh token)",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "refreshToken": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/auth/biometric/enrol": {
+      "post": {
+        "summary": "Turn on fingerprint sign-in for this device",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "deviceId"
+                ],
+                "properties": {
+                  "deviceId": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deviceId",
+                    "deviceSecret"
+                  ],
+                  "properties": {
+                    "deviceId": {
+                      "type": "string"
+                    },
+                    "deviceSecret": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/biometric/{deviceId}": {
+      "delete": {
+        "summary": "Turn off fingerprint sign-in for a device",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "deviceId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/biometric": {
+      "post": {
+        "summary": "Sign in with the fingerprint-protected device secret",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "memberId",
+                  "deviceId",
+                  "deviceSecret"
+                ],
+                "properties": {
+                  "memberId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "deviceSecret": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/pin-reset/start": {
+      "post": {
+        "summary": "\"I forgot my PIN\" (also first-time activation): code to the registered mobile",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mobile"
+                ],
+                "properties": {
+                  "mobile": {
+                    "type": "string",
+                    "minLength": 7,
+                    "maxLength": 20
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpChallenge"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/pin-reset/verify": {
+      "post": {
+        "summary": "Check the code; returns a 10-minute reset token",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "challengeId",
+                  "code"
+                ],
+                "properties": {
+                  "challengeId": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "description": "6-number one-time code"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "resetToken"
+                  ],
+                  "properties": {
+                    "resetToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/pin-reset/complete": {
+      "post": {
+        "summary": "Set the new PIN; ends every session of the member",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "resetToken",
+                  "newPin"
+                ],
+                "properties": {
+                  "resetToken": {
+                    "type": "string"
+                  },
+                  "newPin": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "description": "6 numbers"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/step-up": {
+      "post": {
+        "summary": "A fresh one-time code before a money action",
+        "tags": [
+          "Sign-in and security"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "purpose"
+                ],
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "loan.apply",
+                      "payout.add"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpChallenge"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/bootstrap": {
+      "get": {
+        "summary": "Everything the app shows after sign-in",
+        "tags": [
+          "My records"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberSnapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "summary": "My membership record",
+        "tags": [
+          "My records"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/pin": {
+      "put": {
+        "summary": "Change my PIN",
+        "tags": [
+          "My records"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "currentPin",
+                  "newPin"
+                ],
+                "properties": {
+                  "currentPin": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "description": "6 numbers"
+                  },
+                  "newPin": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "description": "6 numbers"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/contact": {
+      "patch": {
+        "summary": "Change my mobile number or email",
+        "tags": [
+          "My records"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mobile": {
+                    "type": "string",
+                    "pattern": "^[0-9 +()-]{10,20}$"
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/beneficiaries": {
+      "put": {
+        "summary": "Change my beneficiaries and their shares (must total 100%)",
+        "tags": [
+          "My records"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "beneficiaries"
+                ],
+                "properties": {
+                  "beneficiaries": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Beneficiary"
+                    },
+                    "maxItems": 10
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/branch": {
+      "put": {
+        "summary": "Make an office my branch",
+        "tags": [
+          "My records"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "officeId"
+                ],
+                "properties": {
+                  "officeId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/payout-accounts": {
+      "post": {
+        "summary": "Add a bank account or e-wallet in my name (unverified until PSMBFI checks it)",
+        "tags": [
+          "My records"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "provider",
+                  "accountName",
+                  "accountNo"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "bank",
+                      "ewallet"
+                    ]
+                  },
+                  "provider": {
+                    "type": "string",
+                    "minLength": 2
+                  },
+                  "accountName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "accountNo": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 30
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/payout-accounts/{id}/primary": {
+      "put": {
+        "summary": "Make an account my primary",
+        "tags": [
+          "My records"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/export": {
+      "get": {
+        "summary": "A copy of my data (Data Privacy Act, right to access)",
+        "tags": [
+          "My records"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberExport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/loans": {
+      "get": {
+        "summary": "My loans",
+        "tags": [
+          "Loans"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Loan"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Apply for a loan (needs a step-up code). 201: PSMBFI has it. 202: saved, waiting for PSMBFI's systems (syncState queued)",
+        "tags": [
+          "Loans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "productId",
+                  "principal",
+                  "termMonths",
+                  "purpose",
+                  "payoutAccountId",
+                  "channel",
+                  "stepUp"
+                ],
+                "properties": {
+                  "productId": {
+                    "type": "string",
+                    "enum": [
+                      "SLP",
+                      "KAB",
+                      "EML",
+                      "CAL",
+                      "MPL",
+                      "POL"
+                    ]
+                  },
+                  "principal": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "termMonths": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
+                  },
+                  "payoutAccountId": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "Member App",
+                      "Member portal",
+                      "RSO counter"
+                    ]
+                  },
+                  "stepUp": {
+                    "type": "object",
+                    "required": [
+                      "challengeId",
+                      "code"
+                    ],
+                    "properties": {
+                      "challengeId": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$",
+                        "description": "6-number one-time code"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loan"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/loans/{id}": {
+      "get": {
+        "summary": "One of my loans",
+        "tags": [
+          "Loans"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/claims": {
+      "get": {
+        "summary": "My claims",
+        "tags": [
+          "Claims"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Claim"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "File a claim with uploaded documents. 201: PSMBFI has it. 202: saved, waiting",
+        "tags": [
+          "Claims"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "type",
+                  "claimantName",
+                  "claimantRelation",
+                  "incidentDate",
+                  "description",
+                  "amountClaimed",
+                  "payoutAccountId",
+                  "documents"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "AHB",
+                      "IHB",
+                      "WIA",
+                      "KIA",
+                      "DEATH",
+                      "DISABILITY",
+                      "DFI",
+                      "MER"
+                    ]
+                  },
+                  "claimantName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "claimantRelation": {
+                    "type": "string",
+                    "enum": [
+                      "Member",
+                      "Spouse",
+                      "Child",
+                      "Parent",
+                      "Sibling"
+                    ]
+                  },
+                  "incidentDate": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "confinementDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365
+                  },
+                  "hospital": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "amountClaimed": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "payoutAccountId": {
+                    "type": "string"
+                  },
+                  "documents": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "kind",
+                        "uploadId"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "kind": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "uploadId": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "minItems": 1,
+                    "maxItems": 30
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/claims/{id}": {
+      "get": {
+        "summary": "One of my claims",
+        "tags": [
+          "Claims"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/claims/{id}/documents/{docId}": {
+      "put": {
+        "summary": "Send a new copy of a returned document",
+        "tags": [
+          "Claims"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "uploadId"
+                ],
+                "properties": {
+                  "uploadId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "docId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/uploads": {
+      "post": {
+        "summary": "Upload one photo or PDF (multipart field `file`). Signed in: for claims. Signed out: for enrolment",
+        "tags": [
+          "Claims"
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payouts": {
+      "get": {
+        "summary": "Money PSMBFI sent me",
+        "tags": [
+          "Payouts"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Payout"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assist": {
+      "get": {
+        "summary": "My assistance requests",
+        "tags": [
+          "Legal and travel assistance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AssistRequest"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Ask for legal or travel help. 201 or 202 (waiting)",
+        "tags": [
+          "Legal and travel assistance"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "topic",
+                  "details",
+                  "preferredDate"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "legal",
+                      "travel"
+                    ]
+                  },
+                  "topic": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "details": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  },
+                  "preferredDate": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistRequest"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/notifications": {
+      "get": {
+        "summary": "My notifications, newest first",
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AppNotification"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/notifications/{id}/read": {
+      "post": {
+        "summary": "Mark one as read",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/notifications/read-all": {
+      "post": {
+        "summary": "Mark all as read",
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/devices/push-token": {
+      "post": {
+        "summary": "Register this device for push notifications (FCM / APNs)",
+        "tags": [
+          "Notifications"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "deviceId",
+                  "platform",
+                  "token"
+                ],
+                "properties": {
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android",
+                      "web"
+                    ]
+                  },
+                  "token": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 4096
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/callbacks": {
+      "post": {
+        "summary": "\"Ask us to call you\" (signed in or not). 201, or 202 while PSMBFI is offline",
+        "tags": [
+          "Help"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "mobile",
+                  "topic",
+                  "when"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "mobile": {
+                    "type": "string",
+                    "minLength": 7,
+                    "maxLength": 20
+                  },
+                  "topic": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "when": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallbackRequest"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallbackRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/enrolments": {
+      "post": {
+        "summary": "Digital enrolment (MAF, ATD, ID check, beneficiaries). Upload the ID and selfie first",
+        "tags": [
+          "Enrolment"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "firstName",
+                  "middleInitial",
+                  "lastName",
+                  "rank",
+                  "agency",
+                  "unit",
+                  "basePay",
+                  "mobile",
+                  "email",
+                  "idType",
+                  "beneficiaries",
+                  "via"
+                ],
+                "properties": {
+                  "firstName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "middleInitial": {
+                    "type": "string",
+                    "maxLength": 2
+                  },
+                  "lastName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "rank": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "agency": {
+                    "type": "string",
+                    "enum": [
+                      "PNP",
+                      "BFP",
+                      "PCG",
+                      "BuCor",
+                      "BI",
+                      "OTS",
+                      "MMDA",
+                      "LTO",
+                      "NAMRIA",
+                      "PPSC",
+                      "DENR",
+                      "NAPOLCOM",
+                      "PDEA",
+                      "LTFRB",
+                      "SBMA",
+                      "PNPA"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "basePay": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "mobile": {
+                    "type": "string",
+                    "minLength": 7,
+                    "maxLength": 20
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "idType": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "beneficiaries": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  "via": {
+                    "type": "string",
+                    "enum": [
+                      "Member App",
+                      "Agency coordinator",
+                      "RSO counter"
+                    ]
+                  },
+                  "documents": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "kind",
+                        "uploadId"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "kind": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "uploadId": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "maxItems": 6
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrolment"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrolment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reference": {
+      "get": {
+        "summary": "Agencies, offices, loan products, benefits (cache for an hour)",
+        "tags": [
+          "Reference"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "summary": "The process is up",
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "summary": "Ready to serve; whether PSMBFI's systems answer; outbox size",
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integration/v1/events": {
+      "post": {
+        "summary": "Events from PSMBFI's systems (header X-PSAccess-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, `${t}.${rawBody}`)>)",
+        "tags": [
+          "Integration (PSMBFI systems)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "events"
+                ],
+                "properties": {
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/LoanUpdated"
+                        },
+                        {
+                          "$ref": "#/components/schemas/ClaimUpdated"
+                        },
+                        {
+                          "$ref": "#/components/schemas/PayoutUpdated"
+                        },
+                        {
+                          "$ref": "#/components/schemas/AssistUpdated"
+                        },
+                        {
+                          "$ref": "#/components/schemas/MemberUpdated"
+                        },
+                        {
+                          "$ref": "#/components/schemas/ContributionPosted"
+                        },
+                        {
+                          "$ref": "#/components/schemas/EnrolmentUpdated"
+                        },
+                        {
+                          "$ref": "#/components/schemas/StaffMessage"
+                        },
+                        {
+                          "$ref": "#/components/schemas/RelayMemberSnapshot"
+                        }
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "applied",
+                    "duplicates"
+                  ],
+                  "properties": {
+                    "applied": {
+                      "type": "integer"
+                    },
+                    "duplicates": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integration/v1/outbox": {
+      "get": {
+        "summary": "Requests waiting for PSMBFI (relay mode: the connector collects these)",
+        "tags": [
+          "Integration (PSMBFI systems)"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "pending"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "failed"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "integrationKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OutboxItem"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integration/v1/outbox/{id}/ack": {
+      "post": {
+        "summary": "Report the result of one request: accepted (with the record PSMBFI created) or rejected (with a reason the member will read)",
+        "tags": [
+          "Integration (PSMBFI systems)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "accepted"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "rejected"
+                        ]
+                      }
+                    ]
+                  },
+                  "record": {},
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "integrationKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboxItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integration/v1/uploads/{id}": {
+      "get": {
+        "summary": "Download a document a member uploaded",
+        "tags": [
+          "Integration (PSMBFI systems)"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "integrationKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/dev/loans/{id}/advance": {
+      "post": {
+        "summary": "Move one of my loans to its next step",
+        "tags": [
+          "Presenter tools (demo servers)"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dev/claims/{id}/advance": {
+      "post": {
+        "summary": "Move one of my claims to its next step",
+        "tags": [
+          "Presenter tools (demo servers)"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dev/reset": {
+      "post": {
+        "summary": "Start the demo again: sample records, inbox and outbox (PINs are kept)",
+        "tags": [
+          "Presenter tools (demo servers)"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.ps-access.example"
+    }
+  ]
+}

@@ -100,13 +100,14 @@ async function readFiles(list: FileList): Promise<PickedFile[]> {
     Array.from(list).map(
       (f) =>
         new Promise<PickedFile>((resolve) => {
-          const base = { id: `${f.name}-${f.size}-${Math.random().toString(36).slice(2, 7)}`, name: f.name, size: f.size, type: f.type };
+          // `file` is the original (uploaded full size to the server); `preview` is a thumbnail for the screen.
+          const base = { id: `${f.name}-${f.size}-${Math.random().toString(36).slice(2, 7)}`, name: f.name, size: f.size, type: f.type, file: f };
           if (!f.type.startsWith("image/")) return resolve(base);
           const reader = new FileReader();
           reader.onload = () => {
             const img = new Image();
             img.onload = () => {
-              // A light preview: nothing leaves the browser in this prototype.
+              // A light preview for the screen.
               const c = document.createElement("canvas");
               const s = Math.min(1, 360 / Math.max(img.width, img.height));
               c.width = Math.max(1, Math.round(img.width * s));

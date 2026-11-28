@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router";
 import { Bank, CheckCircle, DeviceMobile, FileText, PaperPlaneTilt, Warning } from "@phosphor-icons/react";
 import { toast } from "sonner";
@@ -8,12 +8,12 @@ import { useLang, useT } from "@/lib/i18n";
 import { BENEFIT_BY_ID } from "@/data/reference";
 import type { Claim, ClaimDocument } from "@/data/types";
 import type { PickedFile } from "@/components/ui/FileDrop";
-import { useDB } from "@/store/db";
-import { useCurrentMember, usePayoutsFor, useSimulatedLoad } from "@/store/hooks";
+import { errorMessage, memberApi } from "@/api";
+import { useClaim, useCurrentMember, useIsServer, useLoad, usePayoutsFor } from "@/store/hooks";
 import { CLAIM_STATUS, type Tone } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { useMemberActor } from "../parts/download";
 import { BENEFIT_ICON, claimNext, claimUpcoming, incidentLabel } from "../parts/claims";
+import { QueuedNote } from "../parts/DataSource";
 import { History } from "../parts/Flow";
 import { DocUpload } from "../parts/Form";
 import { HelpLink } from "../parts/Help";
@@ -33,12 +33,12 @@ export default function ClaimDetail() {
   const lang = useLang();
   const { id } = useParams();
   const member = useCurrentMember();
-  const claims = useDB((s) => s.claims);
-  const setClaimDocument = useDB((s) => s.setClaimDocument);
+  const server = useIsServer();
+  const found = useClaim(id);
   const payouts = usePayoutsFor(member.id);
-  const actor = useMemberActor(member);
-  const claim = useMemo(() => claims.find((c) => c.id === id && c.memberId === member.id), [claims, id, member.id]);
-  const load = useSimulatedLoad();
+  // Sample data holds every member's claims; the server sends only this member's.
+  const claim = found && (server || found.memberId === member.id) ? found : undefined;
+  const load = useLoad();
   const [replacement, setReplacement] = useState<Record<string, PickedFile[]>>({});
   const [justSent, setJustSent] = useState<string[]>([]);
   const [sending, setSending] = useState<string | null>(null);
@@ -70,16 +70,20 @@ export default function ClaimDetail() {
   const payout = payouts.find((p) => p.refId === claim.id);
   const returnedNote = [...claim.timeline].reverse().find((e) => e.label === "Returned for missing documents")?.note;
 
-  const send = (doc: ClaimDocument) => {
+  const send = async (doc: ClaimDocument) => {
     const files = replacement[doc.id] ?? [];
-    if (!files.length) return;
+    if (!files.length || sending) return;
     setSending(doc.id);
-    window.setTimeout(() => {
-      setClaimDocument(claim.id, doc.id, "received", actor, files[0].preview);
-      setSending(null);
+    try {
+      await memberApi.replaceClaimDocument(claim.id, doc.id, { name: doc.name, file: files[0].file, preview: files[0].preview });
       setJustSent((x) => [...x, doc.id]);
       toast.success(t("New copy sent", "Naipadala ang bagong kopya"), { description: t("We will check it within 2 working days.", "Susuriin namin ito sa loob ng 2 araw ng trabaho.") });
-    }, 700);
+    } catch (err) {
+      // The photo stays picked, so the member can press Send again.
+      toast.error(errorMessage(err, t));
+    } finally {
+      setSending(null);
+    }
   };
 
   return (
@@ -102,6 +106,8 @@ export default function ClaimDetail() {
           </>
         }
       />
+
+      <QueuedNote state={claim.syncState} className="mb-5" />
 
       {/* A paper needs a new copy: the one thing to do on this screen */}
       {(needs.length > 0 || justSent.length > 0) && (

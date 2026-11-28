@@ -10,8 +10,8 @@ import { BENEFIT_BY_ID, BENEFIT_TYPES } from "@/data/reference";
 import { memberName } from "@/data/generate";
 import type { Beneficiary, Claim, ClaimDocument, ClaimType } from "@/data/types";
 import type { PickedFile } from "@/components/ui/FileDrop";
-import { useDB } from "@/store/db";
-import { useCoverage, useCurrentMember, useSimulatedLoad } from "@/store/hooks";
+import { errorMessage, memberApi, type Attachment } from "@/api";
+import { useCoverage, useCurrentMember, useLoad } from "@/store/hooks";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Checkbox, RadioCards } from "@/components/ui/Choice";
 import { Dialog } from "@/components/ui/Dialog";
@@ -39,8 +39,7 @@ export default function ClaimNew() {
   const [params] = useSearchParams();
   const member = useCurrentMember();
   const coverage = useCoverage(member);
-  const fileClaim = useDB((s) => s.fileClaim);
-  const load = useSimulatedLoad(350);
+  const load = useLoad(350);
   const today = localDay(nowMs());
 
   const requested = params.get("type");
@@ -124,32 +123,45 @@ export default function ClaimNew() {
     setConfirmOpen(true);
   };
 
-  const submit = () => {
-    if (!b || !type || !claimant || !estimate) return;
+  const submit = async () => {
+    if (!b || !type || !claimant || !estimate || busy) return;
     setBusy(true);
-    window.setTimeout(() => {
-      let n = 1;
-      const documents: ClaimDocument[] = requiredDocs.flatMap((d) =>
-        (docs[d] ?? []).map((f, k, all) => ({ id: `D${n++}`, name: all.length > 1 ? `${d}, page ${k + 1}` : d, kind: d.includes("ID") ? "ID" : "Document", status: "received" as const, preview: f.preview })),
+    // Each photo becomes a document (D1, D2, ...); `files` keeps its original for the upload.
+    let n = 1;
+    const files: Record<string, Attachment> = {};
+    const documents: ClaimDocument[] = requiredDocs.flatMap((d) =>
+      (docs[d] ?? []).map((f, k, all) => {
+        const doc: ClaimDocument = { id: `D${n++}`, name: all.length > 1 ? `${d}, page ${k + 1}` : d, kind: d.includes("ID") ? "ID" : "Document", status: "received", preview: f.preview };
+        files[doc.id] = { name: doc.name, file: f.file, preview: f.preview };
+        return doc;
+      }),
+    );
+    try {
+      const claim = await memberApi.fileClaim(
+        {
+          memberId: member.id,
+          type,
+          claimantName: claimant.name,
+          claimantRelation: claimant.relation,
+          incidentDate: type === "MER" ? today : incidentDate,
+          description: description.trim() || t("Experience refund request", "Request para sa experience refund"),
+          confinementDays: hospitalType && typeof days === "number" ? days : undefined,
+          hospital: hospitalType ? hospital.trim() : undefined,
+          amountClaimed: estimate.amount,
+          documents,
+          payoutAccountId: accountId,
+        },
+        files,
       );
-      const claim = fileClaim({
-        memberId: member.id,
-        type,
-        claimantName: claimant.name,
-        claimantRelation: claimant.relation,
-        incidentDate: type === "MER" ? today : incidentDate,
-        description: description.trim() || t("Experience refund request", "Request para sa experience refund"),
-        confinementDays: hospitalType && typeof days === "number" ? days : undefined,
-        hospital: hospitalType ? hospital.trim() : undefined,
-        amountClaimed: estimate.amount,
-        documents,
-        payoutAccountId: accountId,
-      });
-      setBusy(false);
       setConfirmOpen(false);
       setDone(claim);
       toast.success(t("Claim filed", "Naisampa ang claim"), { description: claim.id });
-    }, 900);
+    } catch (err) {
+      // The dialog stays open with every answer and photo kept, so the member can try again.
+      toast.error(errorMessage(err, t));
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (done && b) {

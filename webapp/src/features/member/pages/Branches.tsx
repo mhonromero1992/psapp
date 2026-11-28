@@ -6,7 +6,7 @@ import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/Button";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { useCurrentMember } from "@/store/hooks";
-import { useDB } from "@/store/db";
+import { errorMessage, memberApi } from "@/api";
 import { OFFICES } from "@/data/reference";
 import type { Office } from "@/data/types";
 import { PageHead, SectionHead } from "../parts/Page";
@@ -23,8 +23,8 @@ const mapsUrl = (o: Office) => `https://www.google.com/maps/search/?api=1&query=
 export default function Branches() {
   const t = useT();
   const member = useCurrentMember();
-  const updateMember = useDB((s) => s.updateMember);
   const [q, setQ] = useState("");
+  const [choosing, setChoosing] = useState<string | null>(null);
   const mine = OFFICES.find((o) => o.id === member.officeId) ?? OFFICES[0];
 
   const groups = useMemo(() => {
@@ -33,9 +33,17 @@ export default function Branches() {
     return ISLANDS.map((g) => ({ ...g, offices: OFFICES.filter((o) => g.regions.includes(o.region) && match(o)) })).filter((g) => g.offices.length > 0);
   }, [q]);
 
-  const choose = (o: Office) => {
-    updateMember(member.id, { officeId: o.id });
-    toast.success(t(`${o.name} is now your branch`, `${o.name} na ang iyong sangay`));
+  const choose = async (o: Office) => {
+    if (choosing) return;
+    setChoosing(o.id);
+    try {
+      await memberApi.setBranch(member.id, o.id);
+      toast.success(t(`${o.name} is now your branch`, `${o.name} na ang iyong sangay`));
+    } catch (err) {
+      toast.error(errorMessage(err, t));
+    } finally {
+      setChoosing(null);
+    }
   };
 
   return (
@@ -98,7 +106,7 @@ export default function Branches() {
                           <CheckCircle size={18} weight="fill" aria-hidden /> {t("Your branch", "Iyong sangay")}
                         </span>
                       ) : (
-                        <Button variant="tonal" className="sm:flex-1" onClick={() => choose(o)}>
+                        <Button variant="tonal" className="sm:flex-1" loading={choosing === o.id} loadingLabel={t("Saving", "Sine-save")} onClick={() => choose(o)}>
                           {t("Make this my branch", "Gawin itong aking sangay")}
                         </Button>
                       )}

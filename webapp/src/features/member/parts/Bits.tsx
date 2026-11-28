@@ -12,7 +12,7 @@ import { Ribbon } from "@/components/brand/Ribbon";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { LOAN_PRODUCTS } from "@/data/reference";
 import type { AppNotification, PayoutAccount } from "@/data/types";
-import { useDB } from "@/store/db";
+import { memberApi } from "@/api";
 import { HelpLink } from "./Help";
 import { WRAP_BTN } from "./Page";
 import { relTime } from "./text";
@@ -170,7 +170,6 @@ export function NotificationRow({ n, compact }: { n: AppNotification; compact?: 
   const t = useT();
   const lang = useLang();
   const navigate = useNavigate();
-  const markRead = useDB((s) => s.markNotificationRead);
   const Icon = TONE_ICON[n.tone];
   const title = explainAcronyms(lang === "fil" && n.titleFil ? n.titleFil : n.title, lang);
   const body = explainAcronyms(lang === "fil" && n.bodyFil ? n.bodyFil : n.body, lang);
@@ -178,7 +177,7 @@ export function NotificationRow({ n, compact }: { n: AppNotification; compact?: 
     <button
       type="button"
       onClick={() => {
-        if (!n.read) markRead(n.id);
+        if (!n.read) memberApi.markNotificationRead(n.id);
         if (n.link) navigate(n.link);
       }}
       className={cn(

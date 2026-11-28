@@ -1,6 +1,6 @@
 # PS-ACCESS · Design direction
 
-This repository is the **PS-ACCESS Member App** for **PSMBFI** (Public Safety Mutual Benefit Fund, Inc.). It ships as a phone app (React Native, at the repository root) and as the same app on the web (`webapp/`), where members sign in too. The full UI runs on sample data for demos (there is no backend yet). Sections 0 to 12 hold for both; section 13 is what differs on the phone.
+This repository is the **PS-ACCESS Member App** for **PSMBFI** (Public Safety Mutual Benefit Fund, Inc.). It ships as a phone app (React Native, at the repository root) and as the same app on the web (`webapp/`), where members sign in too. The full UI runs on sample data for demos, or on records from the PS-ACCESS API server (`server/`, see `docs/INTEGRATION.md`). Sections 0 to 12 hold for both; section 13 is what differs on the phone.
 
 **Most members are older people.** Ease of use outranks density, novelty and decoration on every screen (section 0).
 
@@ -169,7 +169,7 @@ Purpose first; every animation answers "what does this tell the user?"
   - licensed by the Insurance Commission as an MBA in 1998
   - the Legal & Travel Assistance Portal launched 29 Sept 2026
   - the head office on Santolan Road, West Crame, San Juan City
-- **Sample data:** the app shows a "Sample data" marker, the sign-in screen shows the sample account, PIN and code, and product terms are labelled as sample values to confirm with PSMBFI.
+- **Sample data:** the app shows a "Sample data" marker ("Server data" with the server data source), the sign-in screen shows the sample account, PIN and code (a demo server shows its code the same way; a production server never does), and product terms are labelled as sample values to confirm with PSMBFI.
 
 ## 10. Data visualisation
 

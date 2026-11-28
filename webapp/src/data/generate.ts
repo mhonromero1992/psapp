@@ -5,7 +5,7 @@ import {
 } from "./reference";
 import type {
   AgencyCode, AppNotification, AssistRequest, Beneficiary, Claim, ClaimStatus, ClaimType,
-  Contribution, Loan, LoanProductId, LoanStatus, Member, Payout, PayoutAccount, TimelineEvent,
+  Contribution, CoverageLine, EquitySummary, Loan, LoanProductId, LoanStatus, Member, Payout, PayoutAccount, TimelineEvent,
 } from "./types";
 
 /* SAMPLE DATA. Every name, amount and record below is generated for the prototype. */
@@ -238,14 +238,7 @@ export function contributionsFor(member: Member): Contribution[] {
     });
 }
 
-export interface EquitySummary {
-  equityValue: number;
-  totalContributions: number;
-  dividends: number;
-  months: number;
-  monthly: number;
-  history: { period: string; equity: number; contributed: number }[];
-}
+export type { EquitySummary };
 
 /**
  * Sample Equity Value model: 60% of each contribution is credited to the member's
@@ -274,13 +267,7 @@ export function equityFor(member: Member): EquitySummary {
   };
 }
 
-export interface CoverageLine {
-  id: string;
-  label: string;
-  labelFil: string;
-  amount: number | null;
-  detail: string;
-}
+export type { CoverageLine };
 
 /** Sample coverage schedule. AHB, WIA and DFI amounts follow PSMBFI's published briefings. */
 export function coverageFor(member: Member): CoverageLine[] {

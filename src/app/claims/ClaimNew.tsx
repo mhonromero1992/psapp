@@ -3,6 +3,7 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AccessibilityInfo, StyleSheet, View, type LayoutChangeEvent, type ScrollView} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, memberApi, type Attachment} from '../../api';
 import {Button, Card, Checkbox, DateField, Dialog, Divider, ErrorState, Icon, LoadingBlock, money, PhotoPicker, RadioCards, Screen, StepHeader, TextField, Txt, type Photo, type RadioOption} from '../../components/ui';
 import {memberName} from '../../data/generate';
 import {BENEFIT_BY_ID, BENEFIT_TYPES} from '../../data/reference';
@@ -10,8 +11,7 @@ import type {Claim, ClaimDocument, ClaimType} from '../../data/types';
 import {date, maskAccount} from '../../lib/format';
 import {useLang, useT} from '../../lib/i18n';
 import type {RootStackParamList} from '../../navigations/types';
-import {useDB} from '../../store/db';
-import {useCoverage, useCurrentMember, useSimulatedLoad} from '../../store/hooks';
+import {useCoverage, useCurrentMember, useLoad} from '../../store/hooks';
 import {toast} from '../../store/ui';
 import {BENEFIT_ICON, claimAmount, incidentLabel} from '../shared/claims';
 import {HelpLink} from '../shared/Help';
@@ -37,8 +37,7 @@ export default function ClaimNew() {
   const nav = useNavigation<StackNavigationProp<RootStackParamList>>();
   const member = useCurrentMember();
   const coverage = useCoverage(member);
-  const fileClaim = useDB(s => s.fileClaim);
-  const load = useSimulatedLoad(350);
+  const load = useLoad(350);
   const today = localDay(nowMs());
   const joined = member.joinedAt.slice(0, 10);
 
@@ -226,34 +225,47 @@ export default function ClaimNew() {
     setConfirmOpen(true);
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (!b || !type || !claimant || !estimate) {
       return;
     }
+    let n = 1;
+    // Each photo is one document (a paper with several photos gets "page 2"); `files` keeps the original photo for each.
+    const files: Record<string, Attachment> = {};
+    const documents: ClaimDocument[] = requiredDocs.flatMap(d =>
+      (docs[d] ?? []).map((f, k, all) => {
+        const id = `D${n++}`;
+        files[id] = {name: f.name, uri: f.uri, type: f.type};
+        return {id, name: all.length > 1 ? `${d}, page ${k + 1}` : d, kind: d.includes('ID') ? 'ID' : 'Document', status: 'received' as const, preview: f.uri};
+      }),
+    );
     setBusy(true);
-    setTimeout(() => {
-      let n = 1;
-      const documents: ClaimDocument[] = requiredDocs.flatMap(d =>
-        (docs[d] ?? []).map((f, k, all) => ({id: `D${n++}`, name: all.length > 1 ? `${d}, page ${k + 1}` : d, kind: d.includes('ID') ? 'ID' : 'Document', status: 'received' as const, preview: f.uri})),
+    try {
+      const claim = await memberApi.fileClaim(
+        {
+          memberId: member.id,
+          type,
+          claimantName: claimant.name,
+          claimantRelation: claimant.relation,
+          incidentDate: type === 'MER' ? today : incidentDate,
+          description: description.trim() || t('Experience refund request', 'Request para sa experience refund'),
+          confinementDays: hospitalType ? days : undefined,
+          hospital: hospitalType ? hospital.trim() : undefined,
+          amountClaimed: estimate.amount,
+          documents,
+          payoutAccountId: accountId,
+        },
+        files,
       );
-      const claim = fileClaim({
-        memberId: member.id,
-        type,
-        claimantName: claimant.name,
-        claimantRelation: claimant.relation,
-        incidentDate: type === 'MER' ? today : incidentDate,
-        description: description.trim() || t('Experience refund request', 'Request para sa experience refund'),
-        confinementDays: hospitalType ? days : undefined,
-        hospital: hospitalType ? hospital.trim() : undefined,
-        amountClaimed: estimate.amount,
-        documents,
-        payoutAccountId: accountId,
-      });
-      setBusy(false);
       setConfirmOpen(false);
       setDone(claim);
       toast(t('Claim filed', 'Naisampa ang claim'), 'ok', claim.id);
-    }, 900);
+    } catch (e) {
+      // The dialog stays open with every answer and photo kept: try again, or Cancel to change something.
+      toast(errorMessage(e, t), 'bad');
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (done) {

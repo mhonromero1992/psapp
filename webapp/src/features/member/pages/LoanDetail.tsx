@@ -7,13 +7,13 @@ import { date, maskAccount, peso } from "@/lib/format";
 import { useLang, useT } from "@/lib/i18n";
 import { LOAN_PRODUCT_BY_ID } from "@/data/reference";
 import { memberName } from "@/data/generate";
-import { useDB } from "@/store/db";
-import { useCurrentMember, useSimulatedLoad } from "@/store/hooks";
+import { useCurrentMember, useIsServer, useLoad, useLoan } from "@/store/hooks";
 import { LOAN_STATUS } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Progress } from "@/components/ui/Progress";
 import { Ribbon } from "@/components/brand/Ribbon";
 import { downloadFile, toCsv } from "../parts/download";
+import { QueuedNote } from "../parts/DataSource";
 import { History } from "../parts/Flow";
 import { HelpLink } from "../parts/Help";
 import { finalDeduction, firstDeduction, loanUpcoming, nextDeduction, paidCount, scheduleFor, type ScheduleRow } from "../parts/loans";
@@ -25,9 +25,11 @@ export default function LoanDetail() {
   const lang = useLang();
   const { id } = useParams();
   const member = useCurrentMember();
-  const loans = useDB((s) => s.loans);
-  const loan = useMemo(() => loans.find((l) => l.id === id && l.memberId === member.id), [loans, id, member.id]);
-  const load = useSimulatedLoad();
+  const server = useIsServer();
+  const found = useLoan(id);
+  // Sample data holds every member's loans; the server sends only this member's.
+  const loan = found && (server || found.memberId === member.id) ? found : undefined;
+  const load = useLoad();
   const rowsShown = useShowMore(12);
 
   const p = loan ? LOAN_PRODUCT_BY_ID[loan.productId] : null;
@@ -119,6 +121,8 @@ export default function LoanDetail() {
           </Button>
         }
       />
+
+      <QueuedNote state={loan.syncState} className="mb-5" />
 
       <div className="grid gap-5 xl:grid-cols-12">
         <div className="space-y-5 xl:col-span-7">

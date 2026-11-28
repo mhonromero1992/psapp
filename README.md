@@ -2,8 +2,12 @@
 
 The phone app for members of PSMBFI (Public Safety Mutual Benefit Fund, Inc.), from the PS-ACCESS
 proposal: the Members Equity Plan (MEP), loans, claims, payouts and Legal & Travel Assistance in one
-app. This is the **full UI on sample data** for demos: there is no backend yet, and everything a member
-does is kept on the phone.
+app. Every screen works on two **data sources**, chosen in **More, Data source**:
+
+- **Sample data** (the default): generated records kept on the phone, for demos with no server.
+- **PS-ACCESS server**: the API in [`server/`](server/README.md), which reads PSMBFI's on-prem systems
+  through one seam and keeps working, with saved requests and the last copy of records, when they are
+  offline. How it connects to PSMBFI's network: [docs/INTEGRATION.md](docs/INTEGRATION.md).
 
 React Native 0.78.3 (bare, React Native CLI 15.0.1, no Expo), React 19, TypeScript, React Navigation 7,
 styled-components and Zustand, in the same layout as our other apps. The **web version** of the same
@@ -30,7 +34,7 @@ screen.
 | Notifications | Every update, newest first; tapping one opens the loan, claim or payout |
 | Branches | Your branch first, search by city or region, directions in Maps, "Make this my branch" |
 | My profile | The membership card to show at a branch counter, contact details, beneficiary shares, fingerprint and PIN, privacy and a copy of my data, text size, language and screen |
-| More | Everything that is not a tab, how the app looks, presenter tools, sign out |
+| More | Everything that is not a tab, how the app looks, presenter tools, the data source (sample data or a PS-ACCESS server, with "Check connection"), sign out |
 
 Every data screen has a loading, empty and error state, and tab screens refresh when pulled down.
 
@@ -82,6 +86,23 @@ Presenter tools** and use the amber **Presenter** button.
 
 **Reset the sample data** is at the bottom of My profile.
 
+## With the PS-ACCESS server
+
+```bash
+cd server && npm install && npm run dev
+```
+
+Then in the app: **More, Data source, PS-ACCESS server**, keep the address (the Android emulator reaches
+your computer at `http://10.0.2.2:4000`, the iOS simulator at `http://localhost:4000`; for a real phone
+start the server with `HOST=0.0.0.0` and enter your computer's LAN address), **Check connection**, then
+**Use this data source** (it signs you out). Sign in with the same demo account: the demo server holds
+the same sample member, and the code it sends is shown on screen. Presenter tools then drive the server's
+back office, and the member's notifications come from the server.
+
+Server records are kept in memory only (never stored on the phone). If the server cannot be reached
+after sign-in, the app says so and offers Try again, Use sample data instead, or Sign out. Debug builds
+allow plain `http://` to your computer; release builds need the server on HTTPS.
+
 ## Debug build on a phone
 
 ```bash
@@ -116,7 +137,11 @@ npm test
 - every text, button, band and status colour meets WCAG AA contrast in light and dark;
 - the sample data holds together (beneficiary shares add to 100%, paid loans are fully paid, no history
   dated after today);
-- the loan, enrolment, profile and reset actions do what the screens promise.
+- the loan, enrolment, profile and reset actions do what the screens promise;
+- the member service (`src/api`) behaves the same on sample data and against a server: sign-in errors,
+  lockout, codes, tokens and their refresh, records that arrive after sign-out are dropped.
+
+The server has its own tests: `cd server && npm test` (see [server/README.md](server/README.md)).
 
 ## Project structure
 
@@ -132,16 +157,23 @@ src/
   components/brand/        PSMBFI emblem, lockup, service ribbons, three-blade mark
   config/theme.ts          palette (from the emblem), Archivo type scale, spacing, touch size
   navigations/             tab bar, routes, links from notifications
-  store/                   Zustand: sample data (db), session, preferences, toasts and help
+  api/                     the member service (index.ts: sample data or server) and the shared API
+                           contract, fetch client and error words (copied from the web version)
+  store/                   Zustand: sample data (db), server records in memory (live), session,
+                           preferences, toasts and help
   data/, lib/format.ts     the sample-data model, shared with the web version
   assets/                  Archivo fonts (OFL), the emblem and medal images
 webapp/                    the web version (Vite + React), see webapp/README.md
+server/                    the PS-ACCESS API server (Node, Fastify), see server/README.md
+docs/INTEGRATION.md        how PS-ACCESS connects to PSMBFI's on-prem systems
 ```
 
 ## Sample data, fonts and icons
 
-- **The sample-data model is shared with the web version.** `webapp/src/data` and
-  `webapp/src/lib/{format,random}.ts` are the source; after changing them, copy them here and test:
+- **The sample-data model and the API contract are shared** by the web version, this app and the
+  server. `webapp/src/data`, `webapp/src/lib/{format,random}.ts` and
+  `webapp/src/api/{contract,http,endpoints,messages}.ts` are the source; after changing them, copy them
+  here and to the server, and test all three:
 
   ```bash
   npm run sync:webapp
@@ -157,9 +189,12 @@ webapp/                    the web version (Vite + React), see webapp/README.md
 
 ## Before it goes to members
 
-- Connect the PS-ACCESS backend in place of the sample data (`src/store/db.ts` is the one place the
-  screens read and write).
-- Real fingerprint and Face ID through the phone's keystore, real one-time codes by SMS, and push
-  notifications.
+The full list, with what PSMBFI's side builds, is in [docs/INTEGRATION.md](docs/INTEGRATION.md) (section 7). For this app:
+
+- Point release builds at PSMBFI's PS-ACCESS server over HTTPS, with **Data source** set to the server
+  and the demo controls (presenter tools, sample data) hidden.
+- Real fingerprint and Face ID through the phone's keystore, the refresh token in the Keychain /
+  Keystore (it is in AsyncStorage today), real one-time codes by SMS (the server's `SMS_MODE=http`),
+  and push notifications (the server already accepts device tokens).
 - PSMBFI's upload key for Google Play and the Apple team for the App Store.
 - Confirm the labelled sample values above with PSMBFI.

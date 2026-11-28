@@ -98,9 +98,12 @@ export function SignaturePad({onChange, label}: {onChange: (signed: boolean) => 
   );
 }
 
+/** A picked photo: the original file on the phone (uploaded as is with the server data source). */
 export interface Photo {
   uri: string;
   name: string;
+  /** The mime type the picker reports, for example "image/jpeg". */
+  type?: string;
 }
 
 /** Take a photo or choose one: big buttons, thumbnails with Remove. */
@@ -108,7 +111,7 @@ export function PhotoPicker({label, hint, photos, onChange, max = 4, selfie}: {l
   const t = useT();
   const {colors} = useTheme();
   const add = (assets?: Asset[]) => {
-    const got = (assets ?? []).filter(a => a.uri).map(a => ({uri: a.uri as string, name: a.fileName ?? 'photo.jpg'}));
+    const got = (assets ?? []).filter(a => a.uri).map(a => ({uri: a.uri as string, name: a.fileName ?? 'photo.jpg', type: a.type}));
     if (got.length) {onChange([...photos, ...got].slice(0, max));}
   };
   const opts = {mediaType: 'photo' as const, quality: 0.7 as const, maxWidth: 1600, maxHeight: 1600, cameraType: selfie ? ('front' as const) : ('back' as const)};

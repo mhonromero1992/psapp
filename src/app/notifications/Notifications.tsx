@@ -1,12 +1,12 @@
 import React, {useMemo, useState} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {memberApi} from '../../api';
 import {Button, Card, EmptyState, ErrorState, Icon, LoadingBlock, Screen, SectionHead, Segmented, Txt, type IconName} from '../../components/ui';
 import type {Tone} from '../../config/theme';
 import type {AppNotification} from '../../data/types';
 import {useLang, useT, type Lang} from '../../lib/i18n';
-import {useDB} from '../../store/db';
-import {useCurrentMember, useMemberNotifications, useSimulatedLoad} from '../../store/hooks';
+import {useCurrentMember, useLoad, useMemberNotifications} from '../../store/hooks';
 import {toast} from '../../store/ui';
 import {openLink} from '../_layout';
 import {HelpLink} from '../shared/Help';
@@ -40,8 +40,7 @@ export default function Notifications() {
   const t = useT();
   const member = useCurrentMember();
   const notes = useMemberNotifications(member.id);
-  const markAllRead = useDB(s => s.markAllRead);
-  const load = useSimulatedLoad();
+  const load = useLoad();
   const [filter, setFilter] = useState<Filter>('all');
 
   const sorted = useMemo(() => [...notes].sort((a, b) => b.at.localeCompare(a.at)), [notes]);
@@ -49,7 +48,7 @@ export default function Notifications() {
   const read = useMemo(() => sorted.filter(n => n.read), [sorted]);
 
   const markAll = () => {
-    markAllRead('member', member.id);
+    memberApi.markAllRead(member.id);
     toast(t('All notifications marked as read', 'Namarkahang nabasa ang lahat ng abiso'), 'ok');
   };
 
@@ -139,7 +138,6 @@ function NotificationRow({n, first}: {n: AppNotification; first: boolean}) {
   const t = useT();
   const lang = useLang();
   const {colors} = useTheme();
-  const markRead = useDB(s => s.markNotificationRead);
   const tone = TONE[n.tone];
   const title = explainAcronyms(lang === 'fil' && n.titleFil ? n.titleFil : n.title, lang);
   const body = explainAcronyms(lang === 'fil' && n.bodyFil ? n.bodyFil : n.body, lang);
@@ -148,7 +146,7 @@ function NotificationRow({n, first}: {n: AppNotification; first: boolean}) {
     <Pressable
       onPress={() => {
         if (!n.read) {
-          markRead(n.id);
+          memberApi.markNotificationRead(n.id);
         }
         if (n.link) {
           openLink(n.link);

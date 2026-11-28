@@ -1,0 +1,2497 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PSMBFI Core Gateway API (for PS-ACCESS)",
+    "version": "0.1.0",
+    "description": "What PSMBFI's on-prem side exposes so PS-ACCESS can read members' records and pass on their requests (CORE_MODE=http). Records use PS-ACCESS's shapes; map PSMBFI's tables to them on this side. Writes are idempotent on `ref`. Errors: 4xx with { error: { code, message, details } } (codes as in the Member API) are shown to the member; 5xx, 429 and timeouts make PS-ACCESS serve cached records and queue requests. Status changes go back to PS-ACCESS as signed events (see the Member API's /integration/v1/events)."
+  },
+  "components": {
+    "securitySchemes": {
+      "coreToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "CORE_TOKEN shared with PS-ACCESS (plus mutual TLS in production)"
+      }
+    },
+    "schemas": {
+      "MemberLookup": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "mobile",
+          "firstName",
+          "lastName",
+          "status"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "pending",
+              "lapsed",
+              "retired"
+            ]
+          }
+        },
+        "title": "MemberLookup",
+        "description": "Enough to sign a member in and send the one-time code"
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "messageFil": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": {}
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "title": "Error"
+      },
+      "Beneficiary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "relation",
+          "birthDate",
+          "share",
+          "dependentCover"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "Spouse",
+              "Child",
+              "Parent",
+              "Sibling"
+            ]
+          },
+          "birthDate": {
+            "type": "string"
+          },
+          "share": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "dependentCover": {
+            "type": "boolean"
+          }
+        },
+        "title": "Beneficiary"
+      },
+      "PayoutAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "provider",
+          "accountName",
+          "accountNo",
+          "primary",
+          "verified"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "ewallet"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "accountNo": {
+            "type": "string"
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "title": "PayoutAccount"
+      },
+      "Member": {
+        "type": "object",
+        "required": [
+          "id",
+          "firstName",
+          "middleInitial",
+          "lastName",
+          "sex",
+          "birthDate",
+          "rank",
+          "category",
+          "agency",
+          "unit",
+          "officeId",
+          "joinedAt",
+          "status",
+          "basePay",
+          "mobile",
+          "email",
+          "city",
+          "province",
+          "beneficiaries",
+          "payoutAccounts",
+          "atdOnFile",
+          "kycVerified",
+          "dpaConsentAt",
+          "missedMonths"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleInitial": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "F",
+              "M"
+            ]
+          },
+          "birthDate": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "uniformed",
+              "civilian"
+            ]
+          },
+          "agency": {
+            "type": "string",
+            "enum": [
+              "PNP",
+              "BFP",
+              "PCG",
+              "BuCor",
+              "BI",
+              "OTS",
+              "MMDA",
+              "LTO",
+              "NAMRIA",
+              "PPSC",
+              "DENR",
+              "NAPOLCOM",
+              "PDEA",
+              "LTFRB",
+              "SBMA",
+              "PNPA"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "officeId": {
+            "type": "string"
+          },
+          "joinedAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "pending",
+              "lapsed",
+              "retired"
+            ]
+          },
+          "basePay": {
+            "type": "number"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "province": {
+            "type": "string"
+          },
+          "beneficiaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Beneficiary"
+            }
+          },
+          "payoutAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutAccount"
+            }
+          },
+          "atdOnFile": {
+            "type": "boolean"
+          },
+          "kycVerified": {
+            "type": "boolean"
+          },
+          "dpaConsentAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missedMonths": {
+            "type": "integer"
+          }
+        },
+        "title": "Member"
+      },
+      "MemberPatch": {
+        "type": "object",
+        "properties": {
+          "mobile": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "officeId": {
+            "type": "string"
+          },
+          "beneficiaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Beneficiary"
+            }
+          },
+          "addPayoutAccount": {
+            "type": "object",
+            "required": [
+              "kind",
+              "provider",
+              "accountName",
+              "accountNo"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bank",
+                  "ewallet"
+                ]
+              },
+              "provider": {
+                "type": "string"
+              },
+              "accountName": {
+                "type": "string"
+              },
+              "accountNo": {
+                "type": "string"
+              }
+            }
+          },
+          "primaryPayoutAccountId": {
+            "type": "string"
+          }
+        },
+        "title": "MemberPatch",
+        "description": "Only these fields can change from PS-ACCESS. Answer 422 with an error code if a rule is broken."
+      },
+      "Contribution": {
+        "type": "object",
+        "required": [
+          "period",
+          "amount",
+          "postedAt",
+          "source",
+          "reference"
+        ],
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "postedAt": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ATD",
+              "Over the counter",
+              "Online"
+            ]
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "title": "Contribution"
+      },
+      "EquitySummary": {
+        "type": "object",
+        "required": [
+          "equityValue",
+          "totalContributions",
+          "dividends",
+          "months",
+          "monthly",
+          "history"
+        ],
+        "properties": {
+          "equityValue": {
+            "type": "number"
+          },
+          "totalContributions": {
+            "type": "number"
+          },
+          "dividends": {
+            "type": "number"
+          },
+          "months": {
+            "type": "integer"
+          },
+          "monthly": {
+            "type": "number"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "period",
+                "equity",
+                "contributed"
+              ],
+              "properties": {
+                "period": {
+                  "type": "string"
+                },
+                "equity": {
+                  "type": "number"
+                },
+                "contributed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "title": "EquitySummary"
+      },
+      "CoverageLine": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "labelFil",
+          "amount",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "labelFil": {
+            "type": "string"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "title": "CoverageLine"
+      },
+      "TimelineEvent": {
+        "type": "object",
+        "required": [
+          "at",
+          "label"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "title": "TimelineEvent"
+      },
+      "Loan": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "productId",
+          "principal",
+          "rate",
+          "termMonths",
+          "monthly",
+          "purpose",
+          "appliedAt",
+          "status",
+          "channel",
+          "officeId",
+          "payoutAccountId",
+          "payoutLabel",
+          "releasedAt",
+          "paidInstallments",
+          "balance",
+          "timeline",
+          "makerName",
+          "checkerName",
+          "risk"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string",
+            "enum": [
+              "SLP",
+              "KAB",
+              "EML",
+              "CAL",
+              "MPL",
+              "POL"
+            ]
+          },
+          "principal": {
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "termMonths": {
+            "type": "integer"
+          },
+          "monthly": {
+            "type": "number"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "appliedAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "evaluation",
+              "approved",
+              "for_release",
+              "released",
+              "paid",
+              "returned",
+              "rejected"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "Member App",
+              "Member portal",
+              "RSO counter"
+            ]
+          },
+          "officeId": {
+            "type": "string"
+          },
+          "payoutAccountId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payoutLabel": {
+            "type": "string"
+          },
+          "releasedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paidInstallments": {
+            "type": "integer"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            }
+          },
+          "makerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "syncState": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "synced"
+            ]
+          }
+        },
+        "title": "Loan"
+      },
+      "ClaimDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "verified",
+              "reupload"
+            ]
+          },
+          "preview": {
+            "type": "string"
+          }
+        },
+        "title": "ClaimDocument"
+      },
+      "Claim": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "type",
+          "claimantName",
+          "claimantRelation",
+          "incidentDate",
+          "filedAt",
+          "amountClaimed",
+          "amountApproved",
+          "status",
+          "documents",
+          "timeline",
+          "description",
+          "assignee",
+          "payoutLabel",
+          "officeId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "AHB",
+              "IHB",
+              "WIA",
+              "KIA",
+              "DEATH",
+              "DISABILITY",
+              "DFI",
+              "MER"
+            ]
+          },
+          "claimantName": {
+            "type": "string"
+          },
+          "claimantRelation": {
+            "type": "string",
+            "enum": [
+              "Member",
+              "Spouse",
+              "Child",
+              "Parent",
+              "Sibling"
+            ]
+          },
+          "incidentDate": {
+            "type": "string"
+          },
+          "filedAt": {
+            "type": "string"
+          },
+          "amountClaimed": {
+            "type": "number"
+          },
+          "amountApproved": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "docs_review",
+              "evaluation",
+              "approved",
+              "for_payout",
+              "paid",
+              "returned",
+              "denied"
+            ]
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimDocument"
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "confinementDays": {
+            "type": "integer"
+          },
+          "hospital": {
+            "type": "string"
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "payoutLabel": {
+            "type": "string"
+          },
+          "officeId": {
+            "type": "string"
+          },
+          "syncState": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "synced"
+            ]
+          }
+        },
+        "title": "Claim"
+      },
+      "Payout": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "memberName",
+          "kind",
+          "refId",
+          "amount",
+          "provider",
+          "channel",
+          "account",
+          "status",
+          "batchId",
+          "createdAt",
+          "settledAt",
+          "reference"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "memberName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Loan proceeds",
+              "Claim benefit",
+              "Refund",
+              "Experience refund"
+            ]
+          },
+          "refId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "ewallet"
+            ]
+          },
+          "account": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "for_approval",
+              "approved",
+              "sent",
+              "settled",
+              "failed"
+            ]
+          },
+          "batchId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "settledAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "Payout"
+      },
+      "AssistRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "kind",
+          "topic",
+          "details",
+          "preferredDate",
+          "status",
+          "createdAt",
+          "handler",
+          "nextStep"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "legal",
+              "travel"
+            ]
+          },
+          "topic": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "preferredDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "scheduled",
+              "in_progress",
+              "closed"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "handler": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextStep": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "syncState": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "synced"
+            ]
+          }
+        },
+        "title": "AssistRequest"
+      },
+      "Agency": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "uniformed",
+          "payrollOffice"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "PNP",
+              "BFP",
+              "PCG",
+              "BuCor",
+              "BI",
+              "OTS",
+              "MMDA",
+              "LTO",
+              "NAMRIA",
+              "PPSC",
+              "DENR",
+              "NAPOLCOM",
+              "PDEA",
+              "LTFRB",
+              "SBMA",
+              "PNPA"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uniformed": {
+            "type": "boolean"
+          },
+          "payrollOffice": {
+            "type": "string"
+          }
+        },
+        "title": "Agency"
+      },
+      "Office": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "region",
+          "city",
+          "street",
+          "hours",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "street": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "head",
+              "rso"
+            ]
+          }
+        },
+        "title": "Office"
+      },
+      "LoanProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "short",
+          "purpose",
+          "purposeFil",
+          "maxAmount",
+          "minAmount",
+          "rate",
+          "terms",
+          "processingDays",
+          "eligibility",
+          "requirements",
+          "ribbon"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "SLP",
+              "KAB",
+              "EML",
+              "CAL",
+              "MPL",
+              "POL"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "short": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "purposeFil": {
+            "type": "string"
+          },
+          "maxAmount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minAmount": {
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "processingDays": {
+            "type": "integer"
+          },
+          "eligibility": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ribbon": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "title": "LoanProduct"
+      },
+      "BenefitType": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "nameFil",
+          "description",
+          "schedule",
+          "documents",
+          "filer"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "AHB",
+              "IHB",
+              "WIA",
+              "KIA",
+              "DEATH",
+              "DISABILITY",
+              "DFI",
+              "MER"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameFil": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "filer": {
+            "type": "string",
+            "enum": [
+              "member",
+              "beneficiary"
+            ]
+          }
+        },
+        "title": "BenefitType"
+      },
+      "ReferenceData": {
+        "type": "object",
+        "required": [
+          "agencies",
+          "offices",
+          "loanProducts",
+          "benefitTypes",
+          "banks",
+          "ewallets",
+          "mepRate"
+        ],
+        "properties": {
+          "agencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Agency"
+            }
+          },
+          "offices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Office"
+            }
+          },
+          "loanProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoanProduct"
+            }
+          },
+          "benefitTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BenefitType"
+            }
+          },
+          "banks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ewallets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mepRate": {
+            "type": "number"
+          }
+        },
+        "title": "ReferenceData"
+      },
+      "LoanCommand": {
+        "type": "object",
+        "required": [
+          "ref",
+          "memberId",
+          "productId",
+          "principal",
+          "termMonths",
+          "purpose",
+          "payoutAccountId",
+          "channel",
+          "submittedAt"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "PS-ACCESS's reference. Idempotent: the same ref twice returns the existing record (200)."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string",
+            "enum": [
+              "SLP",
+              "KAB",
+              "EML",
+              "CAL",
+              "MPL",
+              "POL"
+            ]
+          },
+          "principal": {
+            "type": "number"
+          },
+          "termMonths": {
+            "type": "integer"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "payoutAccountId": {
+            "type": "string",
+            "description": "Empty: a cheque at the member's branch"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "Member App",
+              "Member portal",
+              "RSO counter"
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "description": "When the member pressed Send (ISO 8601)"
+          }
+        },
+        "title": "LoanCommand"
+      },
+      "DocumentRef": {
+        "type": "object",
+        "required": [
+          "docId",
+          "name",
+          "kind",
+          "uploadId",
+          "contentType",
+          "size",
+          "downloadUrl"
+        ],
+        "properties": {
+          "docId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "uploadId": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "downloadUrl": {
+            "type": "string",
+            "description": "GET with the integration key"
+          }
+        },
+        "title": "DocumentRef"
+      },
+      "ClaimCommand": {
+        "type": "object",
+        "required": [
+          "ref",
+          "memberId",
+          "type",
+          "claimantName",
+          "claimantRelation",
+          "incidentDate",
+          "description",
+          "amountClaimed",
+          "payoutAccountId",
+          "documents",
+          "submittedAt"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "PS-ACCESS's reference. Idempotent: the same ref twice returns the existing record (200)."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "AHB",
+              "IHB",
+              "WIA",
+              "KIA",
+              "DEATH",
+              "DISABILITY",
+              "DFI",
+              "MER"
+            ]
+          },
+          "claimantName": {
+            "type": "string"
+          },
+          "claimantRelation": {
+            "type": "string",
+            "enum": [
+              "Member",
+              "Spouse",
+              "Child",
+              "Parent",
+              "Sibling"
+            ]
+          },
+          "incidentDate": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "confinementDays": {
+            "type": "integer"
+          },
+          "hospital": {
+            "type": "string"
+          },
+          "amountClaimed": {
+            "type": "number"
+          },
+          "payoutAccountId": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentRef"
+            }
+          },
+          "submittedAt": {
+            "type": "string",
+            "description": "When the member pressed Send (ISO 8601)"
+          }
+        },
+        "title": "ClaimCommand"
+      },
+      "DocumentReplacementCommand": {
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DocumentRef"
+          }
+        },
+        "title": "DocumentReplacementCommand"
+      },
+      "AssistCommand": {
+        "type": "object",
+        "required": [
+          "ref",
+          "memberId",
+          "kind",
+          "topic",
+          "details",
+          "preferredDate",
+          "submittedAt"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "PS-ACCESS's reference. Idempotent: the same ref twice returns the existing record (200)."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "legal",
+              "travel"
+            ]
+          },
+          "topic": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "preferredDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "description": "When the member pressed Send (ISO 8601)"
+          }
+        },
+        "title": "AssistCommand"
+      },
+      "CallbackCommand": {
+        "type": "object",
+        "required": [
+          "ref",
+          "memberId",
+          "name",
+          "mobile",
+          "topic",
+          "when",
+          "submittedAt"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "PS-ACCESS's reference. Idempotent: the same ref twice returns the existing record (200)."
+          },
+          "memberId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string",
+            "description": "When the member pressed Send (ISO 8601)"
+          }
+        },
+        "title": "CallbackCommand"
+      },
+      "CallbackRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "name",
+          "mobile",
+          "topic",
+          "when",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "title": "CallbackRequest"
+      },
+      "EnrolmentCommand": {
+        "type": "object",
+        "required": [
+          "ref",
+          "firstName",
+          "middleInitial",
+          "lastName",
+          "rank",
+          "agency",
+          "unit",
+          "basePay",
+          "mobile",
+          "email",
+          "idType",
+          "beneficiaries",
+          "via",
+          "documents",
+          "submittedAt"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "PS-ACCESS's reference. Idempotent: the same ref twice returns the existing record (200)."
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleInitial": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "string"
+          },
+          "agency": {
+            "type": "string",
+            "enum": [
+              "PNP",
+              "BFP",
+              "PCG",
+              "BuCor",
+              "BI",
+              "OTS",
+              "MMDA",
+              "LTO",
+              "NAMRIA",
+              "PPSC",
+              "DENR",
+              "NAPOLCOM",
+              "PDEA",
+              "LTFRB",
+              "SBMA",
+              "PNPA"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "basePay": {
+            "type": "number"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "idType": {
+            "type": "string"
+          },
+          "beneficiaries": {
+            "type": "integer"
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "Member App",
+              "Agency coordinator",
+              "RSO counter"
+            ]
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentRef"
+            }
+          },
+          "submittedAt": {
+            "type": "string",
+            "description": "When the member pressed Send (ISO 8601)"
+          }
+        },
+        "title": "EnrolmentCommand"
+      },
+      "Enrolment": {
+        "type": "object",
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "middleInitial",
+          "rank",
+          "agency",
+          "unit",
+          "basePay",
+          "mobile",
+          "email",
+          "submittedAt",
+          "status",
+          "via",
+          "idType",
+          "idMatch",
+          "mafSigned",
+          "atdSigned",
+          "beneficiaries"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "middleInitial": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "string"
+          },
+          "agency": {
+            "type": "string",
+            "enum": [
+              "PNP",
+              "BFP",
+              "PCG",
+              "BuCor",
+              "BI",
+              "OTS",
+              "MMDA",
+              "LTO",
+              "NAMRIA",
+              "PPSC",
+              "DENR",
+              "NAPOLCOM",
+              "PDEA",
+              "LTFRB",
+              "SBMA",
+              "PNPA"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "basePay": {
+            "type": "number"
+          },
+          "mobile": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "id_check",
+              "for_approval",
+              "approved",
+              "returned"
+            ]
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "Member App",
+              "Agency coordinator",
+              "RSO counter"
+            ]
+          },
+          "idType": {
+            "type": "string"
+          },
+          "idMatch": {
+            "type": "number"
+          },
+          "mafSigned": {
+            "type": "boolean"
+          },
+          "atdSigned": {
+            "type": "boolean"
+          },
+          "beneficiaries": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "title": "Enrolment"
+      }
+    }
+  },
+  "paths": {
+    "/core/v1/health": {
+      "get": {
+        "summary": "Is PSMBFI's side answering?",
+        "tags": [
+          "Core Gateway"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/members/lookup": {
+      "get": {
+        "summary": "Find a member by member ID or registered mobile (404 if none)",
+        "tags": [
+          "Core Gateway"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "memberId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "mobile",
+            "required": false,
+            "description": "Digits; 09… or 639… forms are the same number"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enough to sign a member in and send the one-time code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberLookup"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/members/{id}": {
+      "get": {
+        "summary": "A member's record",
+        "tags": [
+          "Core Gateway"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change a member's details (contact, branch, beneficiaries, payout accounts)",
+        "tags": [
+          "Core Gateway"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberPatch"
+              }
+            }
+          },
+          "description": "Only these fields can change from PS-ACCESS. Answer 422 with an error code if a rule is broken."
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/members/{id}/contributions": {
+      "get": {
+        "summary": "Contributions (ATD postings and payments)",
+        "tags": [
+          "Core Gateway"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Contribution"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/members/{id}/equity": {
+      "get": {
+        "summary": "Equity Value (computed by PSMBFI's MEP rules)",
+        "tags": [
+          "Core Gateway"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquitySummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/members/{id}/coverage": {
+      "get": {
+        "summary": "Insurance cover lines",
+        "tags": [
+          "Core Gateway"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CoverageLine"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/members/{id}/loans": {
+      "get": {
+        "summary": "Loans",
+        "tags": [
+          "Core Gateway"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Loan"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/members/{id}/claims": {
+      "get": {
+        "summary": "Claims",
+        "tags": [
+          "Core Gateway"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Claim"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/members/{id}/payouts": {
+      "get": {
+        "summary": "Payouts",
+        "tags": [
+          "Core Gateway"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Payout"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/members/{id}/assist": {
+      "get": {
+        "summary": "Legal and travel assistance requests",
+        "tags": [
+          "Core Gateway"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AssistRequest"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/reference": {
+      "get": {
+        "summary": "Agencies, offices, loan products, benefits",
+        "tags": [
+          "Core Gateway"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/loans": {
+      "post": {
+        "summary": "A loan application",
+        "tags": [
+          "Core Gateway"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoanCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loan"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/claims": {
+      "post": {
+        "summary": "A claim with document references",
+        "tags": [
+          "Core Gateway"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/claims/{id}/documents/{docId}": {
+      "put": {
+        "summary": "A new copy of a returned document",
+        "tags": [
+          "Core Gateway"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentReplacementCommand"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "docId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/assist": {
+      "post": {
+        "summary": "A legal or travel assistance request",
+        "tags": [
+          "Core Gateway"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistRequest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/callbacks": {
+      "post": {
+        "summary": "A call-back request",
+        "tags": [
+          "Core Gateway"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallbackCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallbackRequest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/v1/enrolments": {
+      "post": {
+        "summary": "A digital enrolment",
+        "tags": [
+          "Core Gateway"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrolmentCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrolment"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "coreToken": []
+    }
+  ]
+}

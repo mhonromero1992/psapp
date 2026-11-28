@@ -14,6 +14,8 @@ export type RootStackParamList = {
   SignIn: undefined;
   Verify: undefined;
   Enrol: {agency?: string} | undefined;
+  /** Server data source: shown while the member's records arrive (or could not be loaded). */
+  Records: undefined;
   Main: NavigatorScreenParams<TabParamList> | undefined;
   LoanApply: {product?: LoanProductId} | undefined;
   LoanDetail: {id: string};

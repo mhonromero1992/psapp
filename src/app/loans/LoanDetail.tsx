@@ -11,12 +11,12 @@ import type {Loan, LoanProduct, LoanStatus} from '../../data/types';
 import {date, dateTime} from '../../lib/format';
 import {useLang, useT, type TFn} from '../../lib/i18n';
 import type {RootStackParamList} from '../../navigations/types';
-import {useDB} from '../../store/db';
-import {useCurrentMember, useSimulatedLoad} from '../../store/hooks';
+import {useCurrentMember, useIsServer, useLoad, useLoan} from '../../store/hooks';
+import {Notice} from '../claims/parts';
 import {HelpLink} from '../shared/Help';
 import {finalDeduction, firstDeduction, loanUpcoming, nextDeduction, paidCount, scheduleFor, type ScheduleRow} from '../shared/loans';
 import {LOAN_STATUS} from '../shared/status';
-import {localTimeline, monthYear} from '../shared/text';
+import {localTimeline, monthYear, queuedText} from '../shared/text';
 import {AccountMark, Figure, monthsText, Note, perYear, shareText, ShowMore, toCsv, workingDays} from './parts';
 
 const STEP = 12;
@@ -45,9 +45,11 @@ export default function LoanDetail() {
   const nav = useNavigation<StackNavigationProp<RootStackParamList>>();
   const {id} = useRoute<RouteProp<RootStackParamList, 'LoanDetail'>>().params;
   const member = useCurrentMember();
-  const loans = useDB(s => s.loans);
-  const loan = useMemo(() => loans.find(l => l.id === id && l.memberId === member.id), [loans, id, member.id]);
-  const load = useSimulatedLoad();
+  const server = useIsServer();
+  const found = useLoan(id);
+  // Sample data holds every member's loans: show only the signed-in member's. The server sends only theirs.
+  const loan = found && (server || found.memberId === member.id) ? found : undefined;
+  const load = useLoad();
   const [count, setCount] = useState(STEP);
 
   const p = loan ? LOAN_PRODUCT_BY_ID[loan.productId] : null;
@@ -145,6 +147,7 @@ export default function LoanDetail() {
             {sub}
           </Txt>
           {lastNote ? <Note tone={loan.status === 'returned' ? 'warn' : 'bad'}>{lastNote}</Note> : null}
+          {loan.syncState === 'queued' ? <Notice tone="warn" icon="clock" text={queuedText(t)} strong={false} /> : null}
         </View>
 
         <Card style={styles.card}>
