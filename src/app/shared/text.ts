@@ -3,6 +3,7 @@ import type { Lang } from '@/lib/i18n';
 import { TODAY, date } from '@/lib/format';
 import type { AssistRequest, ClaimType, TimelineEvent } from '@/data/types';
 import type { Tone } from '@/config/theme';
+import type { OtpChallenge } from '@/api/contract';
 
 /* Bilingual helpers for the Member App. Reference data ships in English; the
    Filipino lines below keep every visible string translatable. */
@@ -170,3 +171,13 @@ const ASSIST_FIL: Record<string, string> = {
   'Legal & Travel Desk': 'Legal & Travel Desk',
 };
 export const assistText = (s: string, lang: Lang) => (lang === 'fil' ? ASSIST_FIL[s] ?? s : s);
+
+/* ── Server data source ────────────────────────────────────── */
+
+/** Where a one-time code went (server data source): the demo server's code, or the masked mobile number. */
+export const codeNote = (ch: OtpChallenge, t: TFn) =>
+  ch.devCode ? t(`Code from the demo server: ${ch.devCode}`, `Code mula sa demo server: ${ch.devCode}`) : t(`Sent to ${ch.maskedMobile}`, `Ipinadala sa ${ch.maskedMobile}`);
+
+/** A request the PS-ACCESS server accepted while PSMBFI's office systems were away (syncState "queued"). */
+export const queuedText = (t: TFn) =>
+  t("Waiting to reach PSMBFI's office systems. We will send it automatically.", 'Hinihintay pang maabot ang mga system ng opisina ng PSMBFI. Kusa namin itong ipapadala.');

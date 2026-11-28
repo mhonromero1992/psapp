@@ -3,15 +3,18 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 import React, {useMemo} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {memberApi} from '../../api';
 import {BladeMark, Ribbon, RIBBONS} from '../../components/brand/Brand';
 import {Badge, Button, Card, ErrorState, Icon, LoadingBlock, money, ProgressBar, Screen, SectionHead, Txt, type IconName} from '../../components/ui';
 import {AGENCY_BY_CODE, BENEFIT_BY_ID, LOAN_PRODUCT_BY_ID} from '../../data/reference';
+import {dateTime} from '../../lib/format';
 import {useLang, useT} from '../../lib/i18n';
 import type {RootStackParamList} from '../../navigations/types';
-import {useDB} from '../../store/db';
-import {useClaimsFor, useCoverage, useCurrentMember, useEquity, useLoansFor, useMemberNotifications, useSimulatedLoad} from '../../store/hooks';
+import {useAssistFor, useClaimsFor, useCoverage, useCurrentMember, useEquity, useLoad, useLoansFor, useMemberNotifications} from '../../store/hooks';
+import {useLive} from '../../store/live';
 import {openLink} from '../_layout';
 import {StageBar} from '../claims/parts';
+import {Note} from '../loans/parts';
 import {OPEN_CLAIM} from '../shared/claims';
 import {nextDeduction, paidCount, PENDING_LOAN} from '../shared/loans';
 import {RiseIn} from '../shared/RiseIn';
@@ -35,9 +38,10 @@ export default function Home() {
   const loans = useLoansFor(member.id);
   const claims = useClaimsFor(member.id);
   const notes = useMemberNotifications(member.id);
-  const assist = useDB(s => s.assist);
-  const markRead = useDB(s => s.markNotificationRead);
-  const load = useSimulatedLoad();
+  const assist = useAssistFor(member.id);
+  const load = useLoad();
+  // Server data source: PSMBFI's office systems did not answer, so these are the server's last copy (from asOf).
+  const staleSince = useLive(s => (s.snapshot?.stale ? s.snapshot.asOf : null));
 
   const now = new Date(nowMs());
   const hour = now.getHours();
@@ -47,7 +51,7 @@ export default function Home() {
   const active = useMemo(() => loans.filter(l => l.status === 'released'), [loans]);
   const pending = useMemo(() => loans.filter(l => PENDING_LOAN.includes(l.status)), [loans]);
   const openClaims = useMemo(() => claims.filter(c => OPEN_CLAIM.includes(c.status)), [claims]);
-  const openAssist = useMemo(() => assist.filter(a => a.memberId === member.id && a.status !== 'closed'), [assist, member.id]);
+  const openAssist = useMemo(() => assist.filter(a => a.status !== 'closed'), [assist]);
   const latest = useMemo(() => [...notes].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3), [notes]);
   const life = coverage.find(c => c.id === 'life');
   const lastYear = equity?.history.find(h => h.period === '2025-12');
@@ -84,6 +88,17 @@ export default function Home() {
           </View>
         </View>
       </View>
+
+      {staleSince ? (
+        <View style={styles.stale}>
+          <Note tone="warn">
+            {t(
+              `Showing your records from ${dateTime(staleSince)}. PSMBFI's office systems did not answer; this updates when they are back.`,
+              `Ipinapakita ang iyong records mula ${dateTime(staleSince)}. Hindi sumagot ang mga system ng opisina ng PSMBFI; mag-a-update ito pagbalik nila.`,
+            )}
+          </Note>
+        </View>
+      ) : null}
 
       {load.error ? (
         <ErrorState onRetry={load.retry} />
@@ -274,7 +289,7 @@ export default function Home() {
                 <Pressable
                   key={n.id}
                   onPress={() => {
-                    markRead(n.id);
+                    memberApi.markNotificationRead(n.id);
                     openLink(n.link);
                   }}
                   accessibilityRole="button"
@@ -302,6 +317,7 @@ const styles = StyleSheet.create({
   onBandOk: {color: ON_BAND_OK},
   flex: {flex: 1},
   head: {gap: 6, marginBottom: 20, marginTop: 4},
+  stale: {marginTop: -6, marginBottom: 20},
   idRow: {flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 4},
   chip: {paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8},
   stack: {gap: 22},

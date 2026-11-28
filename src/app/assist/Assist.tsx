@@ -3,16 +3,17 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, memberApi} from '../../api';
 import {Badge, Button, Card, DateField, EmptyState, ErrorState, Icon, LoadingBlock, RadioCards, Screen, SectionHead, SelectField, Sheet, TextField, Txt, type IconName} from '../../components/ui';
 import type {AssistRequest} from '../../data/types';
 import {date} from '../../lib/format';
 import {useLang, useT} from '../../lib/i18n';
 import type {RootStackParamList} from '../../navigations/types';
-import {useDB} from '../../store/db';
-import {useCurrentMember, useSimulatedLoad} from '../../store/hooks';
+import {useAssistFor, useCurrentMember, useLoad} from '../../store/hooks';
 import {toast} from '../../store/ui';
+import {Notice} from '../claims/parts';
 import {HelpLink} from '../shared/Help';
-import {ASSIST_STATUS, assistText, nowMs} from '../shared/text';
+import {ASSIST_STATUS, assistText, nowMs, queuedText} from '../shared/text';
 
 type Kind = AssistRequest['kind'];
 
@@ -47,11 +48,11 @@ const localDay = (ms: number) => {
 export default function Assist() {
   const t = useT();
   const member = useCurrentMember();
-  const all = useDB(s => s.assist);
-  const load = useSimulatedLoad();
+  const mine = useAssistFor(member.id);
+  const load = useLoad();
   const [open, setOpen] = useState(false);
   const [preset, setPreset] = useState<Kind | ''>('');
-  const requests = useMemo(() => all.filter(a => a.memberId === member.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [all, member.id]);
+  const requests = useMemo(() => [...mine].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [mine]);
 
   const start = (k: Kind | '') => {
     setPreset(k);
@@ -195,6 +196,7 @@ function RequestCard({r}: {r: AssistRequest}) {
           </View>
         </View>
       </View>
+      {r.syncState === 'queued' ? <Notice tone="warn" icon="clock" text={queuedText(t)} strong={false} /> : null}
       <Txt variant="body">{assistText(r.details, lang)}</Txt>
       {r.nextStep ? (
         <View style={[styles.next, {backgroundColor: colors.panel2}]}>
@@ -225,7 +227,6 @@ function RequestSheet({open, onClose, preset}: {open: boolean; onClose: () => vo
   const {colors} = useTheme();
   const nav = useNavigation<StackNavigationProp<RootStackParamList>>();
   const member = useCurrentMember();
-  const createAssist = useDB(s => s.createAssist);
   const today = localDay(nowMs());
   const year = Number(today.slice(0, 4));
   const [kind, setKind] = useState<Kind | ''>(preset);
@@ -256,7 +257,7 @@ function RequestSheet({open, onClose, preset}: {open: boolean; onClose: () => vo
     wasOpen.current = open;
   }, [open, preset, sent, kind]);
 
-  const submit = () => {
+  const submit = async () => {
     const e: typeof errors = {};
     if (!kind) {
       e.kind = t('Choose legal or travel help.', 'Piliin kung legal o travel na tulong.');
@@ -277,12 +278,16 @@ function RequestSheet({open, onClose, preset}: {open: boolean; onClose: () => vo
       return;
     }
     setBusy(true);
-    setTimeout(() => {
-      const req = createAssist({memberId: member.id, kind, topic, details: details.trim(), preferredDate: when || null});
-      setBusy(false);
+    try {
+      const req = await memberApi.createAssist({memberId: member.id, kind, topic, details: details.trim(), preferredDate: when || null});
       setSent(req);
       toast(t('Request sent', 'Naipadala ang request'), 'ok', req.id);
-    }, 800);
+    } catch (err) {
+      // The sheet stays open with the answers kept.
+      toast(errorMessage(err, t), 'bad');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

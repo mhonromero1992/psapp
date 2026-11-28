@@ -6,7 +6,7 @@ import { pad } from '@/lib/random';
 import { generateAll, memberName } from '@/data/generate';
 import { BENEFIT_BY_ID, LOAN_PRODUCT_BY_ID } from '@/data/reference';
 import type {
-  AgencyCode, AppNotification, AssistRequest, Claim, ClaimDocument, ClaimStatus, ClaimType, Enrolment, Loan, LoanProductId, LoanStatus, Member, Payout,
+  AgencyCode, AppNotification, AssistRequest, CallbackRequest, Claim, ClaimDocument, ClaimStatus, ClaimType, Enrolment, Loan, LoanProductId, LoanStatus, Member, Payout,
 } from '@/data/types';
 
 /*
@@ -65,15 +65,7 @@ export interface NewEnrolmentInput {
   via: Enrolment['via'];
 }
 
-export interface CallbackRequest {
-  id: string;
-  memberId: string | null;
-  name: string;
-  mobile: string;
-  topic: string;
-  when: string;
-  createdAt: string;
-}
+export type {CallbackRequest};
 
 interface DBState {
   members: Member[];

@@ -3,62 +3,85 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Pressable, StyleSheet, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, isApiError, memberApi} from '../../api';
 import {Button, Card, Dialog, Icon, OtpInput, PinField, Screen, TextField, Txt} from '../../components/ui';
 import {useT} from '../../lib/i18n';
 import type {RootStackParamList} from '../../navigations/types';
-import {DEMO_MEMBER, demoUser, SAMPLE_OTP, useSession} from '../../store/session';
+import {useFingerprintAccount, useIsServer} from '../../store/hooks';
+import {usePrefs} from '../../store/prefs';
+import {DEMO_MEMBER, SAMPLE_OTP, useSession} from '../../store/session';
 import {toast} from '../../store/ui';
 import {HelpLink} from '../shared/Help';
+import {codeNote} from '../shared/text';
 
 const FULL = 1;
-
-/** Accepts the member ID or the registered mobile number, in any spacing. */
-function matchesMember(v: string) {
-  const id = v.trim().toUpperCase().replace(/\s/g, '');
-  const digits = v.replace(/\D/g, '');
-  const mob = DEMO_MEMBER.mobile.replace(/\D/g, '');
-  return id === DEMO_MEMBER.id || digits === mob || digits === '63' + mob.slice(1);
-}
+/** The demo server's member signs in with the same sample PIN. */
+const SERVER_DEMO_PIN = '123456';
 
 /** Fingerprint first (no typing), then member ID and 6-number PIN, then a one-time code. */
 export default function SignIn() {
   const t = useT();
   const {colors} = useTheme();
   const nav = useNavigation<StackNavigationProp<RootStackParamList>>();
-  const pin = useSession(s => s.pin);
-  const biometric = useSession(s => s.biometric);
-  const signIn = useSession(s => s.signIn);
+  const server = useIsServer();
+  const serverUrl = usePrefs(s => s.serverUrl);
+  const samplePin = useSession(s => s.pin);
+  const fingerprint = useFingerprintAccount();
   const [account, setAccount] = useState('');
   const [pinValue, setPinValue] = useState('');
   const [errors, setErrors] = useState<{account?: string; pin?: string}>({});
-  const [tries, setTries] = useState(5);
   const [busy, setBusy] = useState(false);
   const [finger, setFinger] = useState(false);
   const [forgot, setForgot] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const demoPin = server ? SERVER_DEMO_PIN : samplePin;
 
-  const submit = () => {
+  const submit = async () => {
     const e: typeof errors = {};
     if (!account.trim()) {e.account = t('Enter your member ID or mobile number.', 'Ilagay ang iyong member ID o mobile number.');}
-    else if (!matchesMember(account)) {e.account = t("We can't find that member ID or mobile number. Check it against your membership card.", 'Hindi namin makita ang member ID o mobile number na iyan. Tingnan ang iyong membership card.');}
     if (!/^\d{6}$/.test(pinValue)) {e.pin = t('Your PIN has 6 numbers.', 'Ang iyong PIN ay may 6 na numero.');}
-    else if (!e.account && pinValue !== pin) {
-      const left = tries - 1;
-      setTries(left);
-      e.pin = t(`That PIN does not match. You have ${left} tries left.`, `Hindi tugma ang PIN. May ${left} subok ka pa.`);
-    }
     setErrors(e);
     if (Object.keys(e).length) {return;}
     setBusy(true);
-    setTimeout(() => {
-      setBusy(false);
-      toast(t('Code sent by SMS', 'Naipadala ang code sa SMS'), 'info', t(`Sample code for this demo: ${SAMPLE_OTP}`, `Sample code para sa demo: ${SAMPLE_OTP}`));
+    try {
+      const ch = await memberApi.startSignIn(account, pinValue);
+      toast(t('Code sent by SMS', 'Naipadala ang code sa SMS'), 'info', server ? codeNote(ch, t) : t(`Sample code for this demo: ${SAMPLE_OTP}`, `Sample code para sa demo: ${SAMPLE_OTP}`));
       nav.navigate('Verify');
-    }, 650);
+    } catch (err) {
+      const code = isApiError(err) ? err.code : null;
+      if (code === 'account_not_found') {setErrors({account: errorMessage(err, t)});}
+      else if (code === 'invalid_credentials' || code === 'account_locked') {setErrors({pin: errorMessage(err, t)});}
+      else {toast(errorMessage(err, t), 'bad');}
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** The prompt recognized the finger: sign in as the member it is set up for. */
+  const fingerSignIn = async () => {
+    try {
+      await memberApi.biometricSignIn();
+    } catch (err) {
+      setFinger(false);
+      toast(errorMessage(err, t), 'bad');
+    }
+  };
+
+  /** The way back when the demo server cannot be reached. */
+  const switchToSample = async () => {
+    setSwitching(true);
+    try {
+      await memberApi.switchDataSource('sample');
+      setErrors({});
+      toast(t('Now using sample data', 'Gamit na ang sample data'), 'ok');
+    } finally {
+      setSwitching(false);
+    }
   };
 
   return (
     <Screen title={t('Sign in', 'Mag-sign in')} subtitle={t('Use your fingerprint, or your member ID and 6-number PIN.', 'Gamitin ang iyong fingerprint, o ang member ID at 6-numerong PIN.')} helpTopic="Signing in or my PIN">
-      {biometric[DEMO_MEMBER.id] && (
+      {fingerprint && (
         <Pressable onPress={() => setFinger(true)} accessibilityRole="button" accessibilityLabel={t('Sign in with fingerprint', 'Mag-sign in gamit ang fingerprint')} style={({pressed}) => [styles.finger, {backgroundColor: pressed ? colors.panel2 : colors.panel}]}>
           <View style={[styles.fingerIcon, {backgroundColor: colors.primarySoft}]}>
             <Icon name="fingerprint" size={36} weight="duotone" color={colors.primaryText} />
@@ -66,7 +89,7 @@ export default function SignIn() {
           <View style={styles.flex}>
             <Txt variant="heading">{t('Sign in with fingerprint', 'Mag-sign in gamit ang fingerprint')}</Txt>
             <Txt variant="small" color="soft">
-              {t('Turned on for Rowena on this phone', 'Naka-on para kay Rowena sa phone na ito')}
+              {t(`Turned on for ${fingerprint.firstName} on this phone`, `Naka-on para kay ${fingerprint.firstName} sa phone na ito`)}
             </Txt>
           </View>
         </Pressable>
@@ -90,11 +113,16 @@ export default function SignIn() {
 
       <Card tone="inset" style={[styles.sample, {backgroundColor: colors.tones.warn.bg}]}>
         <Txt variant="smallStrong" color="warn">
-          {t('Sample account for this demo', 'Sample account para sa demo')}
+          {server ? t('Demo server account', 'Account sa demo server') : t('Sample account for this demo', 'Sample account para sa demo')}
         </Txt>
         <Txt variant="body">
-          {t('Member ID', 'Member ID')} {DEMO_MEMBER.id} · PIN {pin}
+          {t('Member ID', 'Member ID')} {DEMO_MEMBER.id} · PIN {demoPin}
         </Txt>
+        {server ? (
+          <Txt variant="small" selectable>
+            {t(`Signing in to the PS-ACCESS server at ${serverUrl}`, `Nagsa-sign in sa PS-ACCESS server sa ${serverUrl}`)}
+          </Txt>
+        ) : null}
         <Button
           title={t('Fill in for me', 'Punan para sa akin')}
           variant="quiet"
@@ -102,13 +130,14 @@ export default function SignIn() {
           block={false}
           onPress={() => {
             setAccount(DEMO_MEMBER.id);
-            setPinValue(pin);
+            setPinValue(demoPin);
             setErrors({});
           }}
         />
+        {server ? <Button title={t('Use sample data instead', 'Gamitin ang sample data')} variant="quiet" size="md" block={false} busy={switching} onPress={switchToSample} testID="signin-use-sample" /> : null}
       </Card>
 
-      <FingerprintDialog open={finger} onClose={() => setFinger(false)} onSuccess={() => signIn(demoUser())} />
+      <FingerprintDialog open={finger} onClose={() => setFinger(false)} onSuccess={fingerSignIn} />
       <ForgotPin open={forgot} onClose={() => setForgot(false)} />
     </Screen>
   );
@@ -154,13 +183,15 @@ function FingerprintDialog({open, onClose, onSuccess}: {open: boolean; onClose: 
 function ForgotPin({open, onClose}: {open: boolean; onClose: () => void}) {
   const t = useT();
   const {colors} = useTheme();
-  const setPin = useSession(s => s.setPin);
+  const server = useIsServer();
   const [step, setStep] = useState(0);
   const [mobile, setMobile] = useState('');
   const [code, setCode] = useState('');
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState('0917 ••• 1196');
   useEffect(() => {
     if (!open) {
       setStep(0);
@@ -171,36 +202,64 @@ function ForgotPin({open, onClose}: {open: boolean; onClose: () => void}) {
       setErr(null);
     }
   }, [open]);
-  const go = () => {
+  const go = async () => {
     setErr(null);
-    if (step === 0) {
-      if (mobile.replace(/\D/g, '') !== DEMO_MEMBER.mobile.replace(/\D/g, '')) {return setErr(t('That number is not the one on your membership record. For this demo, use 0917 482 1196.', 'Hindi iyan ang numero sa iyong record. Para sa demo, gamitin ang 0917 482 1196.'));}
-      toast(t('Code sent by SMS', 'Naipadala ang code sa SMS'), 'info', t(`Sample code for this demo: ${SAMPLE_OTP}`, `Sample code para sa demo: ${SAMPLE_OTP}`));
-      return setStep(1);
-    }
-    if (step === 1) {
-      if (code !== SAMPLE_OTP) {return setErr(t('That code is not right. Check the SMS and try again.', 'Mali ang code. Tingnan ang SMS at subukan muli.'));}
-      return setStep(2);
-    }
+    if (step === 3) {return onClose();}
+    // A short code is never right, and is not sent (it would use up one of the server's tries).
+    if (step === 1 && code.length !== 6) {return setErr(t('That code is not right. Check the SMS and try again.', 'Mali ang code. Tingnan ang SMS at subukan muli.'));}
     if (step === 2) {
       if (!/^\d{6}$/.test(p1)) {return setErr(t('Your new PIN needs exactly 6 numbers.', 'Ang bagong PIN ay dapat may 6 na numero.'));}
       if (/^(\d)\1{5}$/.test(p1) || p1 === '123456' || p1 === '654321') {return setErr(t('Choose a PIN that is harder to guess than repeated or counting numbers.', 'Pumili ng PIN na hindi madaling hulaan.'));}
       if (p1 !== p2) {return setErr(t('The two PINs are not the same.', 'Hindi magkapareho ang dalawang PIN.'));}
-      setPin(p1);
-      return setStep(3);
     }
-    onClose();
+    setBusy(true);
+    try {
+      if (step === 0) {
+        const ch = await memberApi.startPinReset(mobile);
+        setSentTo(ch.maskedMobile);
+        toast(t('Code sent by SMS', 'Naipadala ang code sa SMS'), 'info', server ? codeNote(ch, t) : t(`Sample code for this demo: ${SAMPLE_OTP}`, `Sample code para sa demo: ${SAMPLE_OTP}`));
+        setStep(1);
+      } else if (step === 1) {
+        await memberApi.verifyPinReset(code);
+        setStep(2);
+      } else {
+        await memberApi.completePinReset(p1);
+        setStep(3);
+      }
+    } catch (e) {
+      const c = isApiError(e) ? e.code : null;
+      if (c === 'account_not_found') {
+        setErr(
+          server
+            ? t('That number is not the one on your membership record. Use the mobile number you gave PSMBFI.', 'Hindi iyan ang numero sa iyong record. Gamitin ang mobile number na ibinigay mo sa PSMBFI.')
+            : t('That number is not the one on your membership record. For this demo, use 0917 482 1196.', 'Hindi iyan ang numero sa iyong record. Para sa demo, gamitin ang 0917 482 1196.'),
+        );
+      } else if (c === 'otp_expired' || c === 'challenge_not_found') {
+        // Back to the first step, where a new code is one tap away.
+        setStep(0);
+        setErr(errorMessage(e, t));
+      } else if ((step === 0 && c === 'validation_failed') || (step === 1 && c === 'otp_invalid') || (step === 2 && c === 'pin_too_simple')) {
+        setErr(errorMessage(e, t));
+      } else {
+        toast(errorMessage(e, t), 'bad');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const close = () => {
+    if (!busy) {onClose();}
   };
   const titles = [t('Reset your PIN', 'I-reset ang PIN'), t('Enter the code', 'Ilagay ang code'), t('Choose a new PIN', 'Pumili ng bagong PIN'), t('Your PIN is changed', 'Napalitan na ang PIN')];
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={close}
       title={titles[step]}
       footer={
         <>
-          <Button title={step === 0 ? t('Send me a code', 'Padalhan ako ng code') : step === 1 ? t('Check the code', 'Suriin ang code') : step === 2 ? t('Save my new PIN', 'I-save ang bagong PIN') : t('Sign in now', 'Mag-sign in na')} onPress={go} />
-          {step < 3 ? <Button title={step === 0 ? t('Cancel', 'Kanselahin') : t('Back', 'Bumalik')} variant="quiet" onPress={() => (step === 0 ? onClose() : setStep(step - 1))} /> : null}
+          <Button title={step === 0 ? t('Send me a code', 'Padalhan ako ng code') : step === 1 ? t('Check the code', 'Suriin ang code') : step === 2 ? t('Save my new PIN', 'I-save ang bagong PIN') : t('Sign in now', 'Mag-sign in na')} busy={busy} onPress={go} />
+          {step < 3 ? <Button title={step === 0 ? t('Cancel', 'Kanselahin') : t('Back', 'Bumalik')} variant="quiet" disabled={busy} onPress={() => (step === 0 ? onClose() : setStep(step - 1))} /> : null}
         </>
       }>
       {step < 3 ? (
@@ -212,7 +271,7 @@ function ForgotPin({open, onClose}: {open: boolean; onClose: () => void}) {
       {step === 1 && (
         <View style={styles.gap}>
           <Txt variant="body" color="soft">
-            {t('We sent a 6-number code to 0917 ••• 1196.', 'Nagpadala kami ng 6-numerong code sa 0917 ••• 1196.')}
+            {t(`We sent a 6-number code to ${sentTo}.`, `Nagpadala kami ng 6-numerong code sa ${sentTo}.`)}
           </Txt>
           <OtpInput value={code} onChange={setCode} error={!!err} />
           {err ? (

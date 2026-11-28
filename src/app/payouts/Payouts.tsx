@@ -3,6 +3,7 @@ import type {StackNavigationProp} from '@react-navigation/stack';
 import React, {useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, isApiError, memberApi} from '../../api';
 import {Badge, Button, Card, Dialog, Divider, EmptyState, ErrorState, Icon, LoadingBlock, money, Screen, SectionHead, Segmented, SelectField, Sheet, TextField, Txt, type IconName} from '../../components/ui';
 import {memberName} from '../../data/generate';
 import {BANKS, EWALLETS} from '../../data/reference';
@@ -10,8 +11,7 @@ import type {Payout, PayoutAccount} from '../../data/types';
 import {date, maskAccount} from '../../lib/format';
 import {useT} from '../../lib/i18n';
 import type {RootStackParamList} from '../../navigations/types';
-import {useDB} from '../../store/db';
-import {useCurrentMember, usePayoutsFor, useSimulatedLoad} from '../../store/hooks';
+import {useCurrentMember, useLoad, usePayoutsFor} from '../../store/hooks';
 import {toast} from '../../store/ui';
 import {HelpLink} from '../shared/Help';
 import {PAYOUT_STATUS} from '../shared/status';
@@ -33,11 +33,11 @@ export default function Payouts() {
   const nav = useNavigation<StackNavigationProp<RootStackParamList>>();
   const member = useCurrentMember();
   const payouts = usePayoutsFor(member.id);
-  const updateMember = useDB(s => s.updateMember);
-  const load = useSimulatedLoad();
+  const load = useLoad();
   const [count, setCount] = useState(STEP);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [confirm, setConfirm] = useState<PayoutAccount | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const accounts = member.payoutAccounts;
   const primary = accounts.find(a => a.primary);
@@ -45,10 +45,17 @@ export default function Payouts() {
   const history = useMemo(() => [...payouts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [payouts]);
   const shown = history.slice(0, count);
 
-  const makePrimary = (acct: PayoutAccount) => {
-    updateMember(member.id, {payoutAccounts: accounts.map(a => ({...a, primary: a.id === acct.id}))});
-    setConfirm(null);
-    toast(t(`${acct.provider} is now your primary account`, `${acct.provider} na ang iyong primary account`), 'ok', t('New loan money and benefits will go there.', 'Doon na ipapadala ang bagong pera mula sa loan at benepisyo.'));
+  const makePrimary = async (acct: PayoutAccount) => {
+    setSaving(true);
+    try {
+      await memberApi.setPrimaryPayoutAccount(member, acct.id);
+      setConfirm(null);
+      toast(t(`${acct.provider} is now your primary account`, `${acct.provider} na ang iyong primary account`), 'ok', t('New loan money and benefits will go there.', 'Doon na ipapadala ang bagong pera mula sa loan at benepisyo.'));
+    } catch (e) {
+      toast(errorMessage(e, t), 'bad');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const open = (p: Payout) => {
@@ -145,12 +152,16 @@ export default function Payouts() {
 
       <Dialog
         open={!!confirm}
-        onClose={() => setConfirm(null)}
+        onClose={() => {
+          if (!saving) {
+            setConfirm(null);
+          }
+        }}
         title={confirm ? t(`Make ${confirm.provider} your primary account?`, `Gawing primary account ang ${confirm.provider}?`) : ''}
         footer={
           <>
-            <Button title={t('Yes, make it primary', 'Oo, gawing primary')} icon="check" onPress={() => confirm && makePrimary(confirm)} testID="primary-confirm" />
-            <Button title={t('Cancel', 'Kanselahin')} variant="quiet" onPress={() => setConfirm(null)} />
+            <Button title={t('Yes, make it primary', 'Oo, gawing primary')} icon="check" busy={saving} onPress={() => confirm && makePrimary(confirm)} testID="primary-confirm" />
+            <Button title={t('Cancel', 'Kanselahin')} variant="quiet" disabled={saving} onPress={() => setConfirm(null)} />
           </>
         }>
         {confirm ? (
@@ -225,7 +236,6 @@ type FormErrors = Partial<Record<'provider' | 'name' | 'number', string>>;
 function AddAccountSheet({open, onClose}: {open: boolean; onClose: () => void}) {
   const t = useT();
   const member = useCurrentMember();
-  const updateMember = useDB(s => s.updateMember);
   const [kind, setKind] = useState<Kind>('bank');
   const [provider, setProvider] = useState('');
   const [name, setName] = useState(memberName(member));
@@ -249,7 +259,7 @@ function AddAccountSheet({open, onClose}: {open: boolean; onClose: () => void}) 
 
   const clear = (k: keyof FormErrors) => setErrors(e => (e[k] ? {...e, [k]: undefined} : e));
 
-  const submit = () => {
+  const submit = async () => {
     const digits = number.replace(/\D/g, '');
     const e: FormErrors = {};
     if (!provider) {
@@ -273,14 +283,19 @@ function AddAccountSheet({open, onClose}: {open: boolean; onClose: () => void}) 
     if (Object.keys(e).length) {
       return;
     }
+    const accountNo = kind === 'ewallet' ? `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}` : digits.replace(/(\d{4})(?=\d)/g, '$1 ');
     setBusy(true);
-    setTimeout(() => {
-      const accountNo = kind === 'ewallet' ? `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}` : digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-      const acct: PayoutAccount = {id: `ACC-${Date.now().toString(36).toUpperCase()}`, kind, provider, accountName: name.trim(), accountNo, primary: member.payoutAccounts.length === 0, verified: false};
-      updateMember(member.id, {payoutAccounts: [...member.payoutAccounts, acct]});
+    try {
+      setAdded(await memberApi.addPayoutAccount(member, {kind, provider, accountName: name.trim(), accountNo}));
+    } catch (err) {
+      if (isApiError(err) && err.code === 'duplicate_account') {
+        setErrors({number: errorMessage(err, t)});
+      } else {
+        toast(errorMessage(err, t), 'bad');
+      }
+    } finally {
       setBusy(false);
-      setAdded(acct);
-    }, 700);
+    }
   };
 
   return (

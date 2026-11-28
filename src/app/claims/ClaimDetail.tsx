@@ -1,22 +1,22 @@
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import React, {useMemo, useState} from 'react';
+import React, {useState} from 'react';
 import {Image, StyleSheet, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, memberApi} from '../../api';
 import {Badge, Button, Card, Divider, EmptyState, ErrorState, History, Icon, LoadingBlock, money, PhotoPicker, Screen, SectionHead, Txt, type Photo} from '../../components/ui';
 import {BENEFIT_BY_ID} from '../../data/reference';
 import type {Claim, ClaimDocument, ClaimStatus} from '../../data/types';
 import {date, dateTime, maskAccount} from '../../lib/format';
 import {useLang, useT, type TFn} from '../../lib/i18n';
 import type {RootStackParamList} from '../../navigations/types';
-import {useDB} from '../../store/db';
-import {useCurrentMember, usePayoutsFor, useSimulatedLoad} from '../../store/hooks';
+import {useClaim, useCurrentMember, useIsServer, useLoad, usePayoutsFor} from '../../store/hooks';
 import {toast} from '../../store/ui';
 import {claimNext, claimUpcoming, incidentLabel} from '../shared/claims';
 import {HelpLink} from '../shared/Help';
 import {CLAIM_STATUS} from '../shared/status';
-import {docName, localTimeline} from '../shared/text';
-import {BenefitDisc, DOC_STATUS, RELATION, shownStatus, StageBar} from './parts';
+import {docName, localTimeline, queuedText} from '../shared/text';
+import {BenefitDisc, DOC_STATUS, Notice, RELATION, shownStatus, StageBar} from './parts';
 
 /** The plain-words status line at the top of a claim. */
 function headline(status: ClaimStatus, t: TFn) {
@@ -48,11 +48,12 @@ export default function ClaimDetail() {
   const {params} = useRoute<RouteProp<RootStackParamList, 'ClaimDetail'>>();
   const id = params?.id ?? '';
   const member = useCurrentMember();
-  const claims = useDB(s => s.claims);
-  const setClaimDocument = useDB(s => s.setClaimDocument);
+  const server = useIsServer();
+  const found = useClaim(id);
   const payouts = usePayoutsFor(member.id);
-  const claim = useMemo(() => claims.find(c => c.id === id && c.memberId === member.id), [claims, id, member.id]);
-  const load = useSimulatedLoad();
+  // Sample data holds every member's claims: show only the signed-in member's. The server sends only theirs.
+  const claim = found && (server || found.memberId === member.id) ? found : undefined;
+  const load = useLoad();
   const [replacement, setReplacement] = useState<Record<string, Photo[]>>({});
   const [justSent, setJustSent] = useState<string[]>([]);
   const [sending, setSending] = useState<string | null>(null);
@@ -94,18 +95,22 @@ export default function ClaimDetail() {
   const returnedNote = [...claim.timeline].reverse().find(e => e.label === 'Returned for missing documents')?.note;
   const relation = claim.claimantRelation === 'Member' ? t('Member', 'Miyembro') : t(`${RELATION[claim.claimantRelation][0]}, beneficiary`, `${RELATION[claim.claimantRelation][1]}, beneficiary`);
 
-  const send = (doc: ClaimDocument) => {
+  const send = async (doc: ClaimDocument) => {
     const photo = replacement[doc.id]?.[0];
     if (!photo) {
       return;
     }
     setSending(doc.id);
-    setTimeout(() => {
-      setClaimDocument(claim.id, doc.id, 'received', undefined, photo.uri);
-      setSending(null);
+    try {
+      await memberApi.replaceClaimDocument(claim.id, doc.id, {name: photo.name, uri: photo.uri, type: photo.type});
       setJustSent(x => [...x, doc.id]);
       toast(t('New copy sent', 'Naipadala ang bagong kopya'), 'ok', t('We will check it within 2 working days.', 'Susuriin namin ito sa loob ng 2 araw ng trabaho.'));
-    }, 700);
+    } catch (e) {
+      // The photo stays picked, so Send is one tap away.
+      toast(errorMessage(e, t), 'bad');
+    } finally {
+      setSending(null);
+    }
   };
 
   return (
@@ -128,6 +133,8 @@ export default function ClaimDetail() {
       </View>
 
       <View style={styles.stack}>
+        {claim.syncState === 'queued' ? <Notice tone="warn" icon="clock" text={queuedText(t)} strong={false} /> : null}
+
         {/* A paper needs a new copy: the one thing to do on this screen. */}
         {needs.length > 0 ? (
           <Card style={[styles.gap, {backgroundColor: colors.tones.warn.bg}]}>

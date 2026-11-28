@@ -1,12 +1,12 @@
 import React, {useMemo, useState} from 'react';
 import {Linking, Pressable, StyleSheet, TextInput, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, memberApi} from '../../api';
 import {Button, Card, EmptyState, ErrorState, Icon, LoadingBlock, Screen, SectionHead, Txt} from '../../components/ui';
 import {OFFICES} from '../../data/reference';
 import type {Office} from '../../data/types';
 import {useT, type TFn} from '../../lib/i18n';
-import {useDB} from '../../store/db';
-import {useCurrentMember, useSimulatedLoad} from '../../store/hooks';
+import {useCurrentMember, useLoad} from '../../store/hooks';
 import {toast} from '../../store/ui';
 import {HelpLink} from '../shared/Help';
 
@@ -27,9 +27,9 @@ export default function Branches() {
   const t = useT();
   const {colors, type} = useTheme();
   const member = useCurrentMember();
-  const updateMember = useDB(s => s.updateMember);
-  const load = useSimulatedLoad(350);
+  const load = useLoad(350);
   const [q, setQ] = useState('');
+  const [saving, setSaving] = useState<string | null>(null);
   const mine = OFFICES.find(o => o.id === member.officeId) ?? OFFICES[0];
 
   const groups = useMemo(() => {
@@ -41,9 +41,16 @@ export default function Branches() {
   const directions = (o: Office) =>
     Linking.openURL(mapsUrl(o)).catch(() => toast(t('Maps could not open', 'Hindi mabuksan ang Maps'), 'warn', `${o.street}, ${o.city}`));
 
-  const choose = (o: Office) => {
-    updateMember(member.id, {officeId: o.id});
-    toast(t(`${o.name} is now your branch`, `${o.name} na ang iyong sangay`));
+  const choose = async (o: Office) => {
+    setSaving(o.id);
+    try {
+      await memberApi.setBranch(member.id, o.id);
+      toast(t(`${o.name} is now your branch`, `${o.name} na ang iyong sangay`));
+    } catch (e) {
+      toast(errorMessage(e, t), 'bad');
+    } finally {
+      setSaving(null);
+    }
   };
 
   return (
@@ -144,7 +151,7 @@ export default function Branches() {
                           </Txt>
                         </View>
                       ) : (
-                        <Button title={t('Make this my branch', 'Gawin itong aking sangay')} variant="secondary" size="md" onPress={() => choose(o)} />
+                        <Button title={t('Make this my branch', 'Gawin itong aking sangay')} variant="secondary" size="md" busy={saving === o.id} onPress={() => choose(o)} />
                       )}
                     </Card>
                   );

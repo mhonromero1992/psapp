@@ -1,21 +1,29 @@
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {useTheme} from 'styled-components/native';
+import {errorMessage, isApiError, memberApi} from '../../api';
 import {Button, Card, Icon, OtpInput, Screen, Txt} from '../../components/ui';
 import {useT} from '../../lib/i18n';
-import {demoUser, SAMPLE_OTP, useSession} from '../../store/session';
+import {useIsServer} from '../../store/hooks';
+import {SAMPLE_OTP} from '../../store/session';
 import {toast} from '../../store/ui';
 import {HelpLink} from '../shared/Help';
+import {codeNote} from '../shared/text';
 
-/** One-time code by SMS. No pressure: a new code can be sent after 30 seconds. */
+/** One-time code by SMS. No pressure: a new code can be sent after the wait the server sets (30 seconds). */
 export default function Verify() {
   const t = useT();
   const {colors} = useTheme();
-  const signIn = useSession(s => s.signIn);
+  const server = useIsServer();
+  const [challenge, setChallenge] = useState(() => memberApi.pendingChallenge());
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [wait, setWait] = useState(30);
+  const [resending, setResending] = useState(false);
+  const [wait, setWait] = useState(() => memberApi.pendingChallenge()?.resendAfter ?? 30);
+  const masked = challenge?.maskedMobile ?? '0917 ••• 1196';
+  // The code to type, shown with sample data and by demo servers (never by PSMBFI's own servers).
+  const shownCode = server ? challenge?.devCode : SAMPLE_OTP;
 
   useEffect(() => {
     if (wait <= 0) {return;}
@@ -23,12 +31,34 @@ export default function Verify() {
     return () => clearTimeout(id);
   }, [wait]);
 
-  const verify = () => {
+  const verify = async () => {
     if (code.length !== 6) {return setError(t('Enter all 6 numbers of the code.', 'Ilagay ang lahat ng 6 na numero ng code.'));}
-    if (code !== SAMPLE_OTP) {return setError(t('That code is not right. Check the SMS and try again.', 'Mali ang code. Tingnan ang SMS at subukan muli.'));}
     setError(null);
     setBusy(true);
-    setTimeout(() => signIn(demoUser()), 450);
+    try {
+      await memberApi.verifySignIn(code);
+    } catch (e) {
+      const c = isApiError(e) ? e.code : null;
+      if (c === 'otp_invalid' || c === 'otp_expired' || c === 'challenge_not_found') {setError(errorMessage(e, t));}
+      else {toast(errorMessage(e, t), 'bad');}
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    setResending(true);
+    try {
+      const ch = await memberApi.resendCode();
+      setChallenge(ch);
+      setWait(ch.resendAfter);
+      setError(null);
+      toast(t('New code sent', 'Bagong code naipadala'), 'info', server ? codeNote(ch, t) : t(`Sample code for this demo: ${SAMPLE_OTP}`, `Sample code para sa demo: ${SAMPLE_OTP}`));
+    } catch (e) {
+      toast(errorMessage(e, t), 'bad');
+    } finally {
+      setResending(false);
+    }
   };
 
   return (
@@ -41,7 +71,7 @@ export default function Verify() {
           {t('Enter the code we sent', 'Ilagay ang code na ipinadala namin')}
         </Txt>
         <Txt variant="body" color="soft">
-          {t('We sent a 6-number code by SMS to 0917 ••• 1196.', 'Nagpadala kami ng 6-numerong code sa SMS sa 0917 ••• 1196.')}
+          {t(`We sent a 6-number code by SMS to ${masked}.`, `Nagpadala kami ng 6-numerong code sa SMS sa ${masked}.`)}
         </Txt>
       </View>
       <OtpInput
@@ -63,17 +93,17 @@ export default function Verify() {
           title={wait > 0 ? t(`Send a new code in ${wait} seconds`, `Magpadala ng bagong code sa loob ng ${wait} segundo`) : t('Send me a new code', 'Padalhan ako ng bagong code')}
           variant="ghost"
           disabled={wait > 0}
-          onPress={() => {
-            setWait(30);
-            toast(t('New code sent', 'Bagong code naipadala'), 'info', t(`Sample code for this demo: ${SAMPLE_OTP}`, `Sample code para sa demo: ${SAMPLE_OTP}`));
-          }}
+          busy={resending}
+          onPress={resend}
         />
       </View>
-      <Card tone="inset" style={[styles.sample, {backgroundColor: colors.tones.warn.bg}]}>
-        <Txt variant="body">
-          {t('Sample code for this demo:', 'Sample code para sa demo:')} <Txt variant="bodyStrong">{SAMPLE_OTP}</Txt>
-        </Txt>
-      </Card>
+      {shownCode ? (
+        <Card tone="inset" style={[styles.sample, {backgroundColor: colors.tones.warn.bg}]}>
+          <Txt variant="body">
+            {server ? t('Code from the demo server:', 'Code mula sa demo server:') : t('Sample code for this demo:', 'Sample code para sa demo:')} <Txt variant="bodyStrong">{shownCode}</Txt>
+          </Txt>
+        </Card>
+      ) : null}
       <HelpLink topic="Signing in or my PIN" />
     </Screen>
   );
