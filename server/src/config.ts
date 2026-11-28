@@ -88,7 +88,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     env: mode,
     host: env.HOST ?? (prod ? "0.0.0.0" : "127.0.0.1"),
     port,
-    publicUrl: (env.PUBLIC_URL ?? `http://127.0.0.1:${port}`).replace(/\/+$/, ""),
+    // On Render the service's own https address is known (RENDER_EXTERNAL_URL) unless set here.
+    publicUrl: (env.PUBLIC_URL ?? env.RENDER_EXTERNAL_URL ?? `http://127.0.0.1:${port}`).replace(/\/+$/, ""),
     corsOrigins: list(env.CORS_ORIGINS, prod ? [] : ["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:4173", "http://localhost:4173"]),
     trustProxy: bool(env.TRUST_PROXY, prod),
     logLevel: env.LOG_LEVEL ?? (mode === "test" ? "silent" : "info"),

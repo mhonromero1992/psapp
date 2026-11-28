@@ -103,6 +103,9 @@ Server records are kept in memory only (never stored on the phone). If the serve
 after sign-in, the app says so and offers Try again, Use sample data instead, or Sign out. Debug builds
 allow plain `http://` to your computer; release builds need the server on HTTPS.
 
+A hosted demo server (HTTPS, reachable from any phone or the web portal) deploys to Render from
+[`render.yaml`](render.yaml): see [server/README.md](server/README.md#hosted-demo-on-render).
+
 ## Debug build on a phone
 
 ```bash
