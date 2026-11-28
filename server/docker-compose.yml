@@ -1,0 +1,40 @@
+# A hybrid demo on one machine: the PS-ACCESS API in "http" mode, talking to the Core Gateway
+# simulator that plays PSMBFI's on-prem side (and sends signed events back).
+#   docker compose up --build
+# API: http://localhost:4000 (docs at /docs) · simulator: http://localhost:4010/docs
+# Demo values only. Never use these secrets anywhere real.
+services:
+  core-simulator:
+    build: .
+    command: ["node", "dist/simulator.js"]
+    environment:
+      NODE_ENV: development
+      SIM_HOST: 0.0.0.0
+      SIM_PORT: "4010"
+      CORE_TOKEN: demo-core-token
+      PSACCESS_EVENTS_URL: http://api:4000/integration/v1/events
+      INTEGRATION_WEBHOOK_SECRET: demo-webhook-secret-change-me
+    ports: ["4010:4010"]
+
+  api:
+    build: .
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: "4000"
+      PUBLIC_URL: http://api:4000
+      JWT_SECRET: demo-jwt-secret-change-me-0123456789abcdef
+      CORE_MODE: http
+      CORE_BASE_URL: http://core-simulator:4010/core/v1
+      CORE_TOKEN: demo-core-token
+      CORE_SIMULATOR_CONTROL: "true"
+      SEED_DEMO: "true"
+      DEV_TOOLS: "true"
+      INTEGRATION_WEBHOOK_SECRET: demo-webhook-secret-change-me
+      INTEGRATION_API_KEY: demo-integration-key-change-me
+    ports: ["4000:4000"]
+    volumes: ["uploads:/app/data/uploads"]
+    depends_on: [core-simulator]
+
+volumes:
+  uploads: {}

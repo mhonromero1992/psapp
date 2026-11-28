@@ -1,0 +1,42 @@
+{
+  "name": "ps-access-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PS-ACCESS API server: the Member API for the phone app and web portal, with the Core Gateway seam to PSMBFI's on-prem systems.",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "dev:simulator": "tsx watch simulator/index.ts",
+    "start": "node dist/index.js",
+    "start:simulator": "node dist/simulator.js",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "openapi": "tsx scripts/openapi.ts",
+    "check": "tsc --noEmit && vitest run"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.0",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/swagger": "^9.9.5",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@fastify/type-provider-typebox": "^6.3.0",
+    "fastify": "^5.12.8",
+    "jose": "^6.2.18",
+    "typebox": "^1.4.7",
+    "undici": "^8.14.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "esbuild": "^0.28.2",
+    "pino-pretty": "^13.2.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
