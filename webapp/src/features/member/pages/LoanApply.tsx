@@ -7,8 +7,10 @@ import { amortization, maskAccount, peso } from "@/lib/format";
 import { useLang, useT } from "@/lib/i18n";
 import { LOAN_PRODUCTS, LOAN_PRODUCT_BY_ID } from "@/data/reference";
 import type { Loan, LoanProduct, LoanProductId } from "@/data/types";
-import { useDB } from "@/store/db";
-import { useCurrentMember, useEquity, useLoansFor, useSimulatedLoad } from "@/store/hooks";
+import { errorMessage, isApiError, memberApi } from "@/api";
+import type { OtpChallenge } from "@/api/contract";
+import { useCurrentMember, useEquity, useLoad, useLoansFor } from "@/store/hooks";
+import { toastCodeSent } from "@/features/auth/codeSent";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Checkbox, RadioCards } from "@/components/ui/Choice";
 import { Dialog } from "@/components/ui/Dialog";
@@ -39,8 +41,7 @@ export default function LoanApply() {
   const member = useCurrentMember();
   const equity = useEquity(member);
   const loans = useLoansFor(member.id);
-  const applyLoan = useDB((s) => s.applyLoan);
-  const load = useSimulatedLoad(350);
+  const load = useLoad(350);
 
   const months = equity?.months ?? 0;
   const equityValue = equity?.equityValue ?? 0;
@@ -63,6 +64,9 @@ export default function LoanApply() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
+  // Server data: the one-time code sent for this application (sample data: null, any 6 numbers work).
+  const [stepUp, setStepUp] = useState<OtpChallenge | null>(null);
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Loan | null>(null);
 
@@ -78,7 +82,7 @@ export default function LoanApply() {
   const accountLabel = account ? `${account.provider} ${maskAccount(account.accountNo)}` : t("Cheque at your branch", "Cheke sa iyong sangay");
   const firstPay = p ? monthYear(firstDeduction({ releasedAt: null, appliedAt: new Date(nowMs()).toISOString() }, p.processingDays), lang) : "";
   const mobileParts = member.mobile.split(" ");
-  const maskedMobile = mobileParts.length === 3 ? `${mobileParts[0]} ••• ${mobileParts[2]}` : maskAccount(member.mobile);
+  const maskedMobile = stepUp?.maskedMobile ?? (mobileParts.length === 3 ? `${mobileParts[0]} ••• ${mobileParts[2]}` : maskAccount(member.mobile));
 
   const STEPS = [t("Loan type", "Uri ng loan"), t("Amount", "Halaga"), t("Months to pay", "Ilang buwan"), t("Purpose", "Layunin"), t("Where to send", "Saan ipapadala"), t("Review", "Suriin")];
 
@@ -114,31 +118,79 @@ export default function LoanApply() {
     setMoved(true);
     setStep(to);
   };
-  const next = () => {
+  /** Asks for the one-time code for this application (server data); sample data needs none. */
+  const askForCode = async () => {
+    const ch = await memberApi.requestStepUp("loan.apply");
+    setStepUp(ch);
+    if (ch) toastCodeSent(t, ch);
+    else toast.info(t("Sample PIN: 123456", "Sample na PIN: 123456"), { description: t("In the real app the PIN arrives by SMS. Any 6 digits work here.", "Sa totoong app, darating ang PIN sa SMS. Kahit anong 6 na numero ay puwede rito.") });
+  };
+
+  const next = async () => {
     const e = validate(step);
     setErrors(e);
     if (Object.keys(e).length) return;
     if (step < STEPS.length - 1) return go(step + 1);
-    setPin("");
-    setPinError(null);
-    setConfirmOpen(true);
-    toast.info(t("Sample PIN: 123456", "Sample na PIN: 123456"), { description: t("In the real app the PIN arrives by SMS. Any 6 digits work here.", "Sa totoong app, darating ang PIN sa SMS. Kahit anong 6 na numero ay puwede rito.") });
+    if (asking) return;
+    setAsking(true);
+    try {
+      await askForCode();
+      setPin("");
+      setPinError(null);
+      setConfirmOpen(true);
+    } catch (err) {
+      // No code, no dialog: the member can press Send application again.
+      toast.error(errorMessage(err, t));
+    } finally {
+      setAsking(false);
+    }
   };
 
-  const submit = () => {
+  /** Server data: a fresh code when the first one expired or did not arrive. */
+  const newCode = async () => {
+    if (asking || busy) return;
+    setAsking(true);
+    try {
+      await askForCode();
+      setPin("");
+      setPinError(null);
+    } catch (err) {
+      toast.error(errorMessage(err, t));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const submit = async () => {
+    if (busy) return;
     if (!/^\d{6}$/.test(pin)) {
       setPinError(t("Enter all 6 digits of the PIN.", "Ilagay ang lahat ng 6 na numero ng PIN."));
       return;
     }
     if (!p || typeof amount !== "number" || typeof term !== "number") return;
     setBusy(true);
-    window.setTimeout(() => {
-      const loan = applyLoan({ memberId: member.id, productId: p.id, principal: amount, termMonths: term, purpose: purpose.trim(), payoutAccountId: accountId, channel: "Member App" });
-      setBusy(false);
+    try {
+      const loan = await memberApi.applyLoan(
+        { memberId: member.id, productId: p.id, principal: amount, termMonths: term, purpose: purpose.trim(), payoutAccountId: accountId, channel: "Member App" },
+        stepUp ? { challengeId: stepUp.challengeId, code: pin } : null,
+      );
       setConfirmOpen(false);
       setDone(loan);
       toast.success(t("Application sent", "Naipadala ang application"), { description: loan.id });
-    }, 900);
+    } catch (err) {
+      const code = isApiError(err) ? err.code : null;
+      if (code === "otp_invalid" || code === "otp_expired" || code === "challenge_not_found") {
+        setPinError(errorMessage(err, t));
+      } else if (code === "not_eligible" || code === "amount_out_of_range" || code === "term_not_allowed" || code === "account_not_yours") {
+        // Something in the application itself: close the dialog so the member can change it.
+        setConfirmOpen(false);
+        toast.error(errorMessage(err, t));
+      } else {
+        toast.error(errorMessage(err, t));
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (done && p) {
@@ -387,6 +439,7 @@ export default function LoanApply() {
               <FlowNav
                 onBack={step > 0 ? () => go(step - 1) : undefined}
                 onNext={next}
+                loading={asking}
                 nextLabel={step === STEPS.length - 1 ? t("Send application", "Ipadala ang application") : undefined}
                 nextIcon={step === STEPS.length - 1 ? <PaperPlaneTilt size="1.2rem" weight="bold" /> : undefined}
               />
@@ -465,7 +518,19 @@ export default function LoanApply() {
                 />
               </div>
               {pinError && <div className="mt-2"><FieldError>{pinError}</FieldError></div>}
-              <p id="pin-help" className="mt-2 text-[1rem] text-ink-2">{t("This is a sample. Any 6 digits work, for example 123456.", "Sample lang ito. Kahit anong 6 na numero ay puwede, halimbawa 123456.")}</p>
+              {stepUp ? (
+                <>
+                  <p id="pin-help" className="mt-2 text-[1rem] text-ink-2">
+                    {t("We sent this code by SMS. It works for this application only.", "Ipinadala namin ang code na ito sa SMS. Para lang ito sa application na ito.")}
+                    {stepUp.devCode && <span className="mt-1 block font-semibold text-ink">{t(`Code from the demo server: ${stepUp.devCode}`, `Code mula sa demo server: ${stepUp.devCode}`)}</span>}
+                  </p>
+                  <Button variant="ghost" size="sm" className={`mt-2 ${WRAP_BTN}`} loading={asking} loadingLabel={t("Sending", "Ipinapadala")} disabled={busy} onClick={newCode}>
+                    {t("Send me a new code", "Padalhan ako ng bagong code")}
+                  </Button>
+                </>
+              ) : (
+                <p id="pin-help" className="mt-2 text-[1rem] text-ink-2">{t("This is a sample. Any 6 digits work, for example 123456.", "Sample lang ito. Kahit anong 6 na numero ay puwede, halimbawa 123456.")}</p>
+              )}
             </div>
           </div>
         )}

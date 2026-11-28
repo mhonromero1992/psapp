@@ -6,7 +6,7 @@ import { date, peso } from "@/lib/format";
 import { useLang, useT } from "@/lib/i18n";
 import { LOAN_PRODUCTS, LOAN_PRODUCT_BY_ID } from "@/data/reference";
 import type { Loan } from "@/data/types";
-import { useCurrentMember, useEquity, useLoansFor, useSimulatedLoad } from "@/store/hooks";
+import { useCurrentMember, useEquity, useLoansFor, useLoad } from "@/store/hooks";
 import { LOAN_STATUS } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { Progress } from "@/components/ui/Progress";
@@ -22,7 +22,7 @@ export default function Loans() {
   const member = useCurrentMember();
   const equity = useEquity(member);
   const loans = useLoansFor(member.id);
-  const load = useSimulatedLoad();
+  const load = useLoad();
 
   const sorted = useMemo(() => [...loans].sort((a, b) => b.appliedAt.localeCompare(a.appliedAt)), [loans]);
   const active = sorted.filter((l) => l.status === "released");

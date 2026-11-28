@@ -23,17 +23,18 @@ export function Checkbox({ checked, onCheckedChange, label, description, id, cla
   );
 }
 
-export function Switch({ checked, onCheckedChange, label, description, className }: { checked: boolean; onCheckedChange: (v: boolean) => void; label: React.ReactNode; description?: React.ReactNode; className?: string }) {
+export function Switch({ checked, onCheckedChange, label, description, className, disabled }: { checked: boolean; onCheckedChange: (v: boolean) => void; label: React.ReactNode; description?: React.ReactNode; className?: string; disabled?: boolean }) {
   return (
-    <label className={cn("flex cursor-pointer items-center justify-between gap-4 py-1", className)}>
+    <label className={cn("flex cursor-pointer items-center justify-between gap-4 py-1", disabled && "cursor-not-allowed", className)}>
       <span className="min-w-0">
         <span className="block text-[1rem] font-medium text-ink">{label}</span>
         {description && <span className="mt-0.5 block text-[0.9375rem] text-ink-2">{description}</span>}
       </span>
       <RSwitch.Root
         checked={checked}
+        disabled={disabled}
         onCheckedChange={onCheckedChange}
-        className="relative h-8 w-14 shrink-0 rounded-full bg-slate-400 shadow-[inset_0_1px_2px_rgb(0_0_0/0.12)] transition-colors duration-300 data-[state=checked]:bg-green-700 dark:bg-slate-700"
+        className="relative h-8 w-14 shrink-0 rounded-full bg-slate-400 shadow-[inset_0_1px_2px_rgb(0_0_0/0.12)] transition-colors duration-300 data-[state=checked]:bg-green-700 disabled:opacity-60 dark:bg-slate-700"
       >
         <RSwitch.Thumb className="block size-[1.55rem] translate-x-[0.18rem] rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.25)] transition-transform duration-300 ease-out-quint data-[state=checked]:translate-x-[1.77rem]" />
       </RSwitch.Root>

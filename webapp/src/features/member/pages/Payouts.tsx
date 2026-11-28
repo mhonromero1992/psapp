@@ -8,14 +8,13 @@ import { useT } from "@/lib/i18n";
 import { BANKS, EWALLETS } from "@/data/reference";
 import { memberName } from "@/data/generate";
 import type { Payout, PayoutAccount } from "@/data/types";
-import { useDB } from "@/store/db";
-import { useCurrentMember, usePayoutsFor, useSimulatedLoad } from "@/store/hooks";
+import { errorMessage, isApiError, memberApi } from "@/api";
+import { useCurrentMember, useLoad, usePayoutsFor } from "@/store/hooks";
 import { PAYOUT_STATUS } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Dialog, Sheet } from "@/components/ui/Dialog";
 import { Input, Select } from "@/components/ui/Field";
 import { AccountMark } from "../parts/Bits";
-import { useMemberActor } from "../parts/download";
 import { BigSegmented, MField } from "../parts/Form";
 import { HelpLink } from "../parts/Help";
 import { Empty, LoadError, PageHead, PageSkeleton, SectionHead, ShowMoreButton, StatusBadge, useShowMore, WRAP_BTN } from "../parts/Page";
@@ -27,13 +26,12 @@ export default function Payouts() {
   const t = useT();
   const member = useCurrentMember();
   const payouts = usePayoutsFor(member.id);
-  const updateMember = useDB((s) => s.updateMember);
-  const actor = useMemberActor(member);
-  const load = useSimulatedLoad();
+  const load = useLoad();
   const list = useShowMore(8);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [confirm, setConfirm] = useState<PayoutAccount | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const accounts = member.payoutAccounts;
   const primary = accounts.find((a) => a.primary);
@@ -41,10 +39,19 @@ export default function Payouts() {
   const history = useMemo(() => [...payouts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [payouts]);
   const shown = history.slice(0, list.count);
 
-  const makePrimary = (acct: PayoutAccount) => {
-    updateMember(member.id, { payoutAccounts: accounts.map((a) => ({ ...a, primary: a.id === acct.id })) }, actor);
-    setConfirm(null);
-    toast.success(t(`${acct.provider} is now your primary account`, `${acct.provider} na ang iyong primary account`), { description: t("New loan money and benefits will go there.", "Doon na ipapadala ang bagong pera mula sa loan at benepisyo.") });
+  const makePrimary = async (acct: PayoutAccount) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await memberApi.setPrimaryPayoutAccount(member, acct.id);
+      setConfirm(null);
+      toast.success(t(`${acct.provider} is now your primary account`, `${acct.provider} na ang iyong primary account`), { description: t("New loan money and benefits will go there.", "Doon na ipapadala ang bagong pera mula sa loan at benepisyo.") });
+    } catch (err) {
+      // The question stays open, so the member can try again or cancel.
+      toast.error(errorMessage(err, t));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -131,14 +138,14 @@ export default function Payouts() {
 
       <Dialog
         open={!!confirm}
-        onOpenChange={(v) => !v && setConfirm(null)}
+        onOpenChange={(v) => !v && !saving && setConfirm(null)}
         title={confirm ? t(`Make ${confirm.provider} your primary account?`, `Gawing primary account ang ${confirm.provider}?`) : ""}
         footer={
           <>
-            <Button variant="quiet" size="lg" className={WRAP_BTN} onClick={() => setConfirm(null)}>
+            <Button variant="quiet" size="lg" className={WRAP_BTN} disabled={saving} onClick={() => setConfirm(null)}>
               {t("Cancel", "Kanselahin")}
             </Button>
-            <Button size="lg" className={WRAP_BTN} onClick={() => confirm && makePrimary(confirm)}>
+            <Button size="lg" className={WRAP_BTN} loading={saving} loadingLabel={t("Saving", "Sine-save")} onClick={() => confirm && makePrimary(confirm)}>
               {t("Yes, make it primary", "Oo, gawing primary")}
             </Button>
           </>
@@ -213,8 +220,6 @@ function PayoutRow({ p }: { p: Payout }) {
 function AddAccountSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const t = useT();
   const member = useCurrentMember();
-  const updateMember = useDB((s) => s.updateMember);
-  const actor = useMemberActor(member);
   const [kind, setKind] = useState<Kind>("bank");
   const [provider, setProvider] = useState("");
   const [name, setName] = useState(memberName(member));
@@ -231,9 +236,15 @@ function AddAccountSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
     setErrors({});
     setAdded(null);
   };
+  /** Leaves the success panel: the next "Add an account" starts with an empty form. */
+  const finish = () => {
+    onOpenChange(false);
+    window.setTimeout(reset, 300);
+  };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const digits = number.replace(/\D/g, "");
     const errs: FormErrors = {};
     if (!provider) errs.provider = kind === "bank" ? t("Choose your bank.", "Piliin ang iyong bangko.") : t("Choose your e-wallet.", "Piliin ang iyong e-wallet.");
@@ -245,20 +256,25 @@ function AddAccountSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
-    window.setTimeout(() => {
+    try {
       const accountNo = kind === "ewallet" ? `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}` : digits.replace(/(\d{4})(?=\d)/g, "$1 ");
-      const acct: PayoutAccount = { id: `ACC-${Date.now().toString(36).toUpperCase()}`, kind, provider, accountName: name.trim(), accountNo, primary: member.payoutAccounts.length === 0, verified: false };
-      updateMember(member.id, { payoutAccounts: [...member.payoutAccounts, acct] }, actor);
-      setBusy(false);
+      const acct = await memberApi.addPayoutAccount(member, { kind, provider, accountName: name.trim(), accountNo });
       setAdded(acct);
-      toast.success(t("Account added", "Naidagdag ang account"), { description: `${provider} ${maskAccount(accountNo)}` });
-    }, 700);
+      toast.success(t("Account added", "Naidagdag ang account"), { description: `${provider} ${maskAccount(acct.accountNo)}` });
+    } catch (err) {
+      if (isApiError(err) && err.code === "duplicate_account") setErrors({ number: errorMessage(err, t) });
+      else toast.error(errorMessage(err, t));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Sheet
       open={open}
       onOpenChange={(v) => {
+        // Stays open while adding, so the answer is never lost.
+        if (!v && busy) return;
         onOpenChange(v);
         if (!v) window.setTimeout(reset, 300);
       }}
@@ -266,7 +282,7 @@ function AddAccountSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
       footer={
         added ? undefined : (
           <>
-            <Button variant="quiet" size="lg" className={WRAP_BTN} onClick={() => onOpenChange(false)}>
+            <Button variant="quiet" size="lg" className={WRAP_BTN} disabled={busy} onClick={() => onOpenChange(false)}>
               {t("Cancel", "Kanselahin")}
             </Button>
             <Button size="lg" className={WRAP_BTN} type="submit" form="add-account" loading={busy} loadingLabel={t("Adding", "Idinadagdag")}>
@@ -285,10 +301,10 @@ function AddAccountSheet({ open, onOpenChange }: { open: boolean; onOpenChange: 
           <h3 className="mt-6 text-[1.125rem] font-bold">{t("What happens next", "Ano ang susunod")}</h3>
           <p className="mt-1.5 text-[1.0625rem] leading-relaxed text-ink-2">{t("We check that the account is in your name within 1 working day. After that you can make it your primary account.", "Titingnan namin kung nasa pangalan mo ang account sa loob ng 1 araw ng trabaho. Pagkatapos noon, puwede mo na itong gawing primary account.")}</p>
           <div className="mt-6 flex flex-col gap-3 [&>*]:h-auto [&>*]:min-h-[var(--btn-h)] [&>*]:whitespace-normal [&>*]:py-2.5">
-            <ButtonLink to="/member" size="lg" icon={<House size="1.25rem" weight="bold" />} onClick={() => onOpenChange(false)}>
+            <ButtonLink to="/member" size="lg" icon={<House size="1.25rem" weight="bold" />} onClick={finish}>
               {t("Back to Home", "Bumalik sa Home")}
             </ButtonLink>
-            <Button variant="quiet" size="lg" onClick={() => onOpenChange(false)}>
+            <Button variant="quiet" size="lg" onClick={finish}>
               {t("Done", "Tapos na")}
             </Button>
           </div>

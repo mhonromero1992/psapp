@@ -3,8 +3,8 @@ import { Checks } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n";
 import type { AppNotification } from "@/data/types";
-import { useDB } from "@/store/db";
-import { useCurrentMember, useNotificationsFor, useSimulatedLoad } from "@/store/hooks";
+import { memberApi } from "@/api";
+import { useCurrentMember, useLoad, useNotificationsFor } from "@/store/hooks";
 import { Button } from "@/components/ui/Button";
 import { NotificationRow } from "../parts/Bits";
 import { BigSegmented } from "../parts/Form";
@@ -16,8 +16,7 @@ export default function Notifications() {
   const t = useT();
   const member = useCurrentMember();
   const notes = useNotificationsFor("member", member.id);
-  const markAllRead = useDB((s) => s.markAllRead);
-  const load = useSimulatedLoad();
+  const load = useLoad();
   const [filter, setFilter] = useState<Filter>("all");
 
   const sorted = useMemo(() => [...notes].sort((a, b) => b.at.localeCompare(a.at)), [notes]);
@@ -25,7 +24,7 @@ export default function Notifications() {
   const read = sorted.filter((n) => n.read);
 
   const markAll = () => {
-    markAllRead("member", member.id);
+    memberApi.markAllRead(member.id);
     toast.success(t("All notifications marked as read", "Namarkahang nabasa ang lahat ng abiso"));
   };
 

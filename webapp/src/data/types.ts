@@ -1,5 +1,8 @@
 /* Domain model for PS-ACCESS. One member record is shared by every portal. */
 
+/** Delivery of a member's request to PSMBFI's on-prem systems (set by the PS-ACCESS server). */
+export type SyncState = "queued" | "synced";
+
 export type AgencyCode =
   | "PNP" | "BFP" | "PCG" | "BuCor" | "BI" | "OTS" | "MMDA" | "LTO"
   | "NAMRIA" | "PPSC" | "DENR" | "NAPOLCOM" | "PDEA" | "LTFRB" | "SBMA" | "PNPA";
@@ -131,6 +134,8 @@ export interface Loan {
   makerName: string | null;
   checkerName: string | null;
   risk: "low" | "medium" | "high";
+  /** Server only: "queued" while PSMBFI's on-prem systems are unreachable and the request waits to be sent. */
+  syncState?: SyncState;
 }
 
 export type ClaimType = "AHB" | "IHB" | "WIA" | "KIA" | "DEATH" | "DISABILITY" | "DFI" | "MER";
@@ -177,6 +182,8 @@ export interface Claim {
   assignee: string;
   payoutLabel: string;
   officeId: string;
+  /** Server only: "queued" while PSMBFI's on-prem systems are unreachable and the claim waits to be sent. */
+  syncState?: SyncState;
 }
 
 export type EnrolmentStatus = "submitted" | "id_check" | "for_approval" | "approved" | "returned";
@@ -247,4 +254,36 @@ export interface AssistRequest {
   createdAt: string;
   handler: string | null;
   nextStep: string | null;
+  /** Server only: "queued" while PSMBFI's on-prem systems are unreachable. */
+  syncState?: SyncState;
+}
+
+/** A member's Equity Value: the figure, how it was built, and its month-by-month history. */
+export interface EquitySummary {
+  equityValue: number;
+  totalContributions: number;
+  dividends: number;
+  months: number;
+  monthly: number;
+  history: { period: string; equity: number; contributed: number }[];
+}
+
+/** One line of the member's insurance cover. `amount` null means "per schedule". */
+export interface CoverageLine {
+  id: string;
+  label: string;
+  labelFil: string;
+  amount: number | null;
+  detail: string;
+}
+
+/** "Ask us to call you": a person from PSMBFI calls the member back. */
+export interface CallbackRequest {
+  id: string;
+  memberId: string | null;
+  name: string;
+  mobile: string;
+  topic: string;
+  when: string;
+  createdAt: string;
 }

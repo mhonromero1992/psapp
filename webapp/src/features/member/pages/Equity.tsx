@@ -7,7 +7,7 @@ import { useLang, useT } from "@/lib/i18n";
 import { AGENCY_BY_CODE } from "@/data/reference";
 import { memberName } from "@/data/generate";
 import type { Contribution } from "@/data/types";
-import { useContributions, useCoverage, useCurrentMember, useEquity, useSimulatedLoad } from "@/store/hooks";
+import { useContributions, useCoverage, useCurrentMember, useEquity, useLoad } from "@/store/hooks";
 import { AreaChart, Legend } from "@/components/charts/AreaChart";
 import { Button } from "@/components/ui/Button";
 import { CountUp } from "@/components/motion/CountUp";
@@ -38,7 +38,7 @@ export default function Equity() {
   const equity = useEquity(member);
   const contributions = useContributions(member);
   const coverage = useCoverage(member);
-  const load = useSimulatedLoad();
+  const load = useLoad();
   const { hash } = useLocation();
   const [range, setRange] = useState<Range>("5y");
   const list = useShowMore(12);

@@ -4,12 +4,13 @@ import { toast } from "sonner";
 import { date } from "@/lib/format";
 import { useLang, useT } from "@/lib/i18n";
 import type { AssistRequest } from "@/data/types";
-import { useDB } from "@/store/db";
-import { useCurrentMember, useSimulatedLoad } from "@/store/hooks";
+import { errorMessage, memberApi } from "@/api";
+import { useAssistFor, useCurrentMember, useLoad } from "@/store/hooks";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { RadioCards } from "@/components/ui/Choice";
 import { Sheet } from "@/components/ui/Dialog";
 import { Input, Select, Textarea } from "@/components/ui/Field";
+import { QueuedNote } from "../parts/DataSource";
 import { CardNote, FieldError, GroupLabel, MField } from "../parts/Form";
 import { HelpLink } from "../parts/Help";
 import { Empty, LoadError, PageHead, PageSkeleton, SectionHead, StatusBadge, WRAP_BTN } from "../parts/Page";
@@ -42,11 +43,11 @@ const localDay = (ms: number) => {
 export default function Assist() {
   const t = useT();
   const member = useCurrentMember();
-  const all = useDB((s) => s.assist);
-  const load = useSimulatedLoad();
+  const mine = useAssistFor(member.id);
+  const load = useLoad();
   const [open, setOpen] = useState(false);
   const [preset, setPreset] = useState<Kind | "">("");
-  const requests = useMemo(() => all.filter((a) => a.memberId === member.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [all, member.id]);
+  const requests = useMemo(() => [...mine].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [mine]);
 
   const start = (k: Kind | "") => {
     setPreset(k);
@@ -178,6 +179,7 @@ function RequestCard({ r }: { r: AssistRequest }) {
           </p>
         </div>
       </div>
+      <QueuedNote state={r.syncState} className="mt-4" />
       <p className="mt-4 text-[1.0625rem] leading-relaxed text-ink">{assistText(r.details, lang)}</p>
       {r.nextStep && (
         <div className="mt-4 rounded-md bg-sunken px-4 py-3">
@@ -197,7 +199,6 @@ function RequestSheet({ open, onOpenChange, preset }: { open: boolean; onOpenCha
   const t = useT();
   const lang = useLang();
   const member = useCurrentMember();
-  const createAssist = useDB((s) => s.createAssist);
   const today = localDay(nowMs());
   const [kind, setKind] = useState<Kind | "">(preset);
   const [topic, setTopic] = useState("");
@@ -224,9 +225,15 @@ function RequestSheet({ open, onOpenChange, preset }: { open: boolean; onOpenCha
     setSent(null);
     setLastPreset("");
   };
+  /** Leaves the success panel: the next request starts with an empty form. */
+  const finish = () => {
+    onOpenChange(false);
+    window.setTimeout(reset, 300);
+  };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const errs: typeof errors = {};
     if (!kind) errs.kind = t("Choose legal or travel help.", "Piliin kung legal o travel na tulong.");
     if (!topic) errs.topic = t("Choose what it is about.", "Piliin kung tungkol saan.");
@@ -235,18 +242,24 @@ function RequestSheet({ open, onOpenChange, preset }: { open: boolean; onOpenCha
     setErrors(errs);
     if (Object.keys(errs).length || !kind) return;
     setBusy(true);
-    window.setTimeout(() => {
-      const req = createAssist({ memberId: member.id, kind, topic, details: details.trim(), preferredDate: when || null });
-      setBusy(false);
+    try {
+      const req = await memberApi.createAssist({ memberId: member.id, kind, topic, details: details.trim(), preferredDate: when || null });
       setSent(req);
       toast.success(t("Request sent", "Naipadala ang request"), { description: req.id });
-    }, 800);
+    } catch (err) {
+      // The form keeps every answer, so the member can send it again.
+      toast.error(errorMessage(err, t));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Sheet
       open={open}
       onOpenChange={(v) => {
+        // Stays open while sending, so the answer is never lost.
+        if (!v && busy) return;
         onOpenChange(v);
         if (!v) window.setTimeout(reset, 300);
       }}
@@ -254,7 +267,7 @@ function RequestSheet({ open, onOpenChange, preset }: { open: boolean; onOpenCha
       footer={
         sent ? undefined : (
           <>
-            <Button variant="quiet" size="lg" className={WRAP_BTN} onClick={() => onOpenChange(false)}>
+            <Button variant="quiet" size="lg" className={WRAP_BTN} disabled={busy} onClick={() => onOpenChange(false)}>
               {t("Cancel", "Kanselahin")}
             </Button>
             <Button size="lg" className={WRAP_BTN} type="submit" form="assist-form" loading={busy} loadingLabel={t("Sending", "Ipinapadala")} icon={<PaperPlaneTilt size="1.2rem" weight="bold" />}>
@@ -277,10 +290,10 @@ function RequestSheet({ open, onOpenChange, preset }: { open: boolean; onOpenCha
           <h3 className="mt-6 text-[1.125rem] font-bold">{t("What happens next", "Ano ang susunod")}</h3>
           <p className="mt-1.5 text-[1.0625rem] leading-relaxed text-ink-2">{sent.nextStep ? assistText(sent.nextStep, lang) : ""}</p>
           <div className="mt-6 flex flex-col gap-3 [&>*]:h-auto [&>*]:min-h-[var(--btn-h)] [&>*]:whitespace-normal [&>*]:py-2.5">
-            <ButtonLink to="/member" size="lg" icon={<House size="1.25rem" weight="bold" />} onClick={() => onOpenChange(false)}>
+            <ButtonLink to="/member" size="lg" icon={<House size="1.25rem" weight="bold" />} onClick={finish}>
               {t("Back to Home", "Bumalik sa Home")}
             </ButtonLink>
-            <Button variant="quiet" size="lg" onClick={() => onOpenChange(false)}>
+            <Button variant="quiet" size="lg" onClick={finish}>
               {t("Done", "Tapos na")}
             </Button>
           </div>

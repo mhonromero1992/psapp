@@ -8,12 +8,15 @@ export interface PickedFile {
   name: string;
   size: number;
   type: string;
+  /** A small thumbnail for the screen (images only). */
   preview?: string;
+  /** The original file, uploaded full size when records come from the PS-ACCESS server. */
+  file?: File;
 }
 
 /**
  * Photo/document picker. On phones the camera opens directly (capture). Images get a
- * small preview; nothing leaves the browser in this prototype.
+ * small preview for the screen; the original file is kept for upload.
  */
 export function FileDrop({ files, onChange, label, hint, accept = "image/*,application/pdf", multiple = true, capture = true, id }: { files: PickedFile[]; onChange: (f: PickedFile[]) => void; label: string; hint?: string; accept?: string; multiple?: boolean; capture?: boolean; id?: string }) {
   const t = useT();
@@ -26,7 +29,7 @@ export function FileDrop({ files, onChange, label, hint, accept = "image/*,appli
       Array.from(list).map(
         (f) =>
           new Promise<PickedFile>((resolve) => {
-            const base = { id: `${f.name}-${f.size}-${Math.random().toString(36).slice(2, 7)}`, name: f.name, size: f.size, type: f.type };
+            const base = { id: `${f.name}-${f.size}-${Math.random().toString(36).slice(2, 7)}`, name: f.name, size: f.size, type: f.type, file: f };
             if (!f.type.startsWith("image/")) return resolve(base);
             const reader = new FileReader();
             reader.onload = () => {

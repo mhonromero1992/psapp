@@ -10,13 +10,14 @@ import { Avatar } from "@/components/ui/Avatar";
 import { LangToggle, TextSizeControl, ThemeToggle } from "@/components/layout/Toggles";
 import { HelpProvider, useHelp } from "./parts/Help";
 import { DemoPanel } from "./parts/DemoPanel";
+import { DataSourceCard, StaleBanner } from "./parts/DataSource";
 import { Switch } from "@/components/ui/Choice";
 import { usePrefs } from "@/store/prefs";
 import { SampleDataBadge } from "@/components/layout/SampleData";
 import { PageFade } from "@/components/motion/PageFade";
 import { useBladeNavigate } from "@/components/motion/BladeWipe";
 import { useCurrentMember, useNotificationsFor } from "@/store/hooks";
-import { useSession } from "@/store/session";
+import { memberApi } from "@/api";
 
 export interface MemberNavItem {
   to: string;
@@ -66,14 +67,25 @@ function HelpButton({ className }: { className?: string }) {
   );
 }
 
+/** Sign out (the service also tells the server), then back to the welcome screen. */
+function useSignOut() {
+  const wipe = useBladeNavigate();
+  return async () => {
+    try {
+      await memberApi.signOut();
+    } finally {
+      wipe("/");
+    }
+  };
+}
+
 function MemberShellInner() {
   const t = useT();
   const textSize = usePrefs((s) => s.textSize);
   const member = useCurrentMember();
   const notes = useNotificationsFor("member", member.id);
   const unread = notes.filter((n) => !n.read).length;
-  const signOut = useSession((s) => s.signOut);
-  const wipe = useBladeNavigate();
+  const signOut = useSignOut();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const name = `${member.firstName} ${member.lastName}`;
@@ -95,7 +107,7 @@ function MemberShellInner() {
             <span className="text-[0.85rem] font-semibold text-ink-2">{t("Theme", "Tema")}</span>
             <ThemeToggle />
           </div>
-          <button type="button" onClick={() => { signOut(); wipe("/"); }} className="btn btn-ghost btn-sm w-full justify-start">
+          <button type="button" onClick={signOut} className="btn btn-ghost btn-sm w-full justify-start">
             <span className="btn-label inline-flex items-center gap-[inherit]"><SignOut size={17} weight="bold" /> {t("Sign out", "Mag-sign out")}</span>
           </button>
         </div>
@@ -129,6 +141,7 @@ function MemberShellInner() {
 
       <main id="main" className="lg:ml-[264px]">
         <div className="mx-auto max-w-[1100px] px-4 pb-[calc(8rem+var(--safe-bottom))] pt-2 sm:px-6 lg:px-10 lg:pb-16">
+          <StaleBanner className="mb-4" />
           <PageFade>
             <Outlet />
           </PageFade>
@@ -194,8 +207,7 @@ function TabLink({ item, label }: { item: MemberNavItem; label: string }) {
 /** Mobile "More" page: the rest of the destinations plus settings. */
 export function MemberMore() {
   const t = useT();
-  const signOut = useSession((s) => s.signOut);
-  const wipe = useBladeNavigate();
+  const signOut = useSignOut();
   const rest = MEMBER_NAV.slice(4);
   return (
     <div className="pt-2">
@@ -232,7 +244,8 @@ export function MemberMore() {
         </div>
         <PresenterSwitch />
       </div>
-      <button type="button" onClick={() => { signOut(); wipe("/"); }} className="btn btn-quiet btn-block mt-5">
+      <DataSourceCard className="mt-5" />
+      <button type="button" onClick={signOut} className="btn btn-quiet btn-block mt-5">
         <span className="btn-label inline-flex items-center gap-[inherit]"><SignOut size={18} weight="bold" /> {t("Sign out", "Mag-sign out")}</span>
       </button>
     </div>

@@ -1,6 +1,6 @@
 # PS-ACCESS Member App: the web version
 
-The web version of the PSMBFI Member App, where members sign in from a computer or a phone browser. The phone app itself (React Native) is at the [repository root](../README.md); both are built as a full UI on **sample data** for demos and share one sample-data model. There is no backend yet: everything runs in the browser and persists in `localStorage`.
+The web version of the PSMBFI Member App, where members sign in from a computer or a phone browser. The phone app itself (React Native) is at the [repository root](../README.md); both share one data model and one API contract. Every page works on two **data sources**: **sample data** kept in this browser (`localStorage`, the default, for demos) or the **PS-ACCESS server** ([`../server`](../server/README.md)), which reads PSMBFI's on-prem systems ([docs/INTEGRATION.md](../docs/INTEGRATION.md)).
 
 Most PSMBFI members are older, so the app is built for them first: 17px base text with a Large and Extra large setting, big touch targets, plain English and Filipino, fingerprint sign-in, and a "call me back" help path on every flow. Art direction and rules are in [DESIGN.md](../DESIGN.md).
 
@@ -31,6 +31,22 @@ npm run preview
 ```
 
 The build is a static SPA; `public/_redirects` (Netlify) and `vercel.json` route every path to `index.html`.
+
+On Vercel, the `vercel.json` at the repo root builds this folder and serves `webapp/dist`, because the project builds from the repo root (the phone app lives there). If the project's Root Directory is set to `webapp`, Vercel uses `webapp/vercel.json` instead and the root file is not needed.
+
+### With the PS-ACCESS server
+
+```bash
+cd ../server && npm install && npm run dev
+```
+
+Then in the portal: **More, Data source, PS-ACCESS server**, **Check connection**, **Use this data source** (it signs you out), and sign in with the demo account (the demo server holds the same sample member and shows its one-time code on screen). Or build with the server as the default (copy `.env.example` to `.env.local`):
+
+```bash
+VITE_DATA_SOURCE=server VITE_API_URL=http://127.0.0.1:4000 npm run dev
+```
+
+Server records stay in memory and the refresh token lasts for the browser tab, so nothing personal is kept in this browser. If the records cannot be loaded, the member area offers Try again, Use sample data instead (demo builds) or Sign out. In production, serve the API on the same site as the portal and list the portal's origin in the server's `CORS_ORIGINS`.
 
 ## Demo account
 
@@ -86,10 +102,12 @@ src/
   features/member/         Member App shell, pages, shared parts (Help, presenter tools)
   components/              design-system components (buttons, fields, sheets, charts, brand marks)
   data/                    domain types, reference data (agencies, loan products, benefits), sample generator
-  store/                   Zustand stores: member data, session, preferences
+  api/                     the member service (index.ts: sample data or server) and the API contract,
+                           fetch client and error words shared with the phone app and the server
+  store/                   Zustand stores: sample data (db), server records in memory (live), session, preferences
 ```
 
-`src/data` and `src/lib/{format,random}.ts` are also read by the phone app: after changing them, run `npm run sync:webapp` at the repository root.
+`src/data`, `src/lib/{format,random}.ts` and `src/api/{contract,http,endpoints,messages}.ts` are also read by the phone app (and the model and contract by the server): after changing them, run `npm run sync:webapp` at the repository root.
 
 ## Sample data and facts
 

@@ -9,8 +9,7 @@ import { useLang, useT } from "@/lib/i18n";
 import { EASE_OUT } from "@/lib/motion";
 import { AGENCY_BY_CODE, BENEFIT_BY_ID, LOAN_PRODUCT_BY_ID } from "@/data/reference";
 import type { AssistRequest, Claim, Loan } from "@/data/types";
-import { useDB } from "@/store/db";
-import { useClaimsFor, useCoverage, useCurrentMember, useEquity, useLoansFor, useNotificationsFor, useSimulatedLoad } from "@/store/hooks";
+import { useAssistFor, useClaimsFor, useCoverage, useCurrentMember, useEquity, useLoad, useLoansFor, useNotificationsFor } from "@/store/hooks";
 import { CLAIM_STATUS, LOAN_STATUS } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { Progress } from "@/components/ui/Progress";
@@ -41,8 +40,8 @@ export default function Home() {
   const loans = useLoansFor(member.id);
   const claims = useClaimsFor(member.id);
   const notes = useNotificationsFor("member", member.id);
-  const assist = useDB((s) => s.assist);
-  const load = useSimulatedLoad();
+  const assist = useAssistFor(member.id);
+  const load = useLoad();
   const reduced = useReducedMotion();
   const [animateIn] = useState(() => !introPlayed && !reduced);
   useEffect(() => {
@@ -57,7 +56,7 @@ export default function Home() {
   const activeLoans = useMemo(() => loans.filter((l) => l.status === "released"), [loans]);
   const pendingLoans = useMemo(() => loans.filter((l) => PENDING_LOAN.includes(l.status)), [loans]);
   const openClaims = useMemo(() => claims.filter((c) => OPEN_CLAIM.includes(c.status)), [claims]);
-  const openAssist = useMemo(() => assist.filter((a) => a.memberId === member.id && a.status !== "closed"), [assist, member.id]);
+  const openAssist = useMemo(() => assist.filter((a) => a.status !== "closed"), [assist]);
   const latest = useMemo(() => [...notes].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3), [notes]);
   const unread = notes.filter((n) => !n.read).length;
 
