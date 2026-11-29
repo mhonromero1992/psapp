@@ -16,8 +16,15 @@ export type ThemePref = 'light' | 'dark' | 'system';
 export type DataSource = 'sample' | 'server';
 
 export const DEFAULT_DATA_SOURCE: DataSource = 'sample';
-/** The developer's computer: the Android emulator reaches it at 10.0.2.2, the iOS simulator at localhost. */
-export const DEFAULT_SERVER_URL = Platform.select({android: 'http://10.0.2.2:4000', default: 'http://localhost:4000'});
+/** The hosted demo server on AWS (server/scripts/deploy-aws.sh), over HTTPS as release builds need. */
+export const HOSTED_SERVER_URL = 'https://ps-f1fa5e663e424d1aa7d76744d424b0a5.ecs.ap-southeast-1.on.aws';
+/**
+ * Release builds use the hosted demo server. Debug builds use the developer's computer: the Android
+ * emulator reaches it at 10.0.2.2, the iOS simulator at localhost.
+ */
+export const DEFAULT_SERVER_URL = __DEV__
+  ? Platform.select({android: 'http://10.0.2.2:4000', default: 'http://localhost:4000'})
+  : HOSTED_SERVER_URL;
 
 interface PrefsState {
   theme: ThemePref;

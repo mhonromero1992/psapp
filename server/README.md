@@ -47,7 +47,30 @@ curl -X POST http://127.0.0.1:4010/core/v1/_sim/offline -H 'Authorization: Beare
   -H 'Content-Type: application/json' -d '{"offline":true}'
 ```
 
-### Hosted demo on Render
+### Hosted demo on AWS
+
+[`scripts/deploy-aws.sh`](scripts/deploy-aws.sh) runs this server on Amazon ECS Express Mode in
+Singapore: one Fargate task (ARM64) behind a load balancer with its own HTTPS address, the image in
+Amazon ECR, the secrets in SSM Parameter Store, in demo mode ([`deploy/aws-demo.env`](deploy/aws-demo.env):
+sample records and member, codes on screen, presenter tools, any web portal address allowed to call).
+With the AWS CLI signed in and Docker running, from the repository root:
+
+```bash
+server/scripts/deploy-aws.sh                  # build origin/main and deploy it
+REF=feature/x server/scripts/deploy-aws.sh    # another branch, tag or commit
+```
+
+The first run creates the roles, secrets, image repository and service, which takes several minutes,
+and prints the address. Later runs only build and deploy the new image. The demo runs at
+`https://ps-f1fa5e663e424d1aa7d76744d424b0a5.ecs.ap-southeast-1.on.aws` (the address stays the same
+until the service is deleted; the web portal's `.env.production` and the phone's `HOSTED_SERVER_URL`
+point at it). It costs roughly US$40 a month,
+mostly the load balancer. Demo data lives in memory, so it runs exactly one task, and each deploy or
+restart starts it fresh. To remove it, delete the Express service `psaccess-api` in the ECS console
+(that removes its load balancer too), then the ECR repository `psaccess-api`, the parameters under
+`/psaccess-api/` and the role `psaccess-api-task-execution`.
+
+### Hosted demo on Render (alternative)
 
 [`render.yaml`](../render.yaml) at the repository root runs this folder's Dockerfile as one
 always-on Render web service in Singapore, in demo mode: sample records and member, codes on
@@ -77,7 +100,7 @@ In every mode: if PSMBFI's systems do not answer, members still sign in, see the
 | Command | Does |
 |---|---|
 | `npm run dev` / `npm run dev:simulator` | Run from source, restart on change |
-| `npm test` | API tests: sign-in and security, records, loans, claims and uploads, hybrid paths over HTTP (simulator, outage and outbox, signed events, relay), the Render demo settings |
+| `npm test` | API tests: sign-in and security, records, loans, claims and uploads, hybrid paths over HTTP (simulator, outage and outbox, signed events, relay), the hosted demo settings (AWS, Render) |
 | `npm run typecheck` | TypeScript |
 | `npm run build` | Bundle `dist/index.js` and `dist/simulator.js` (`npm start` runs the API) |
 | `npm run openapi` | Write `openapi/member-api.json` and `openapi/core-gateway.json` |
