@@ -103,9 +103,8 @@ Server records are kept in memory only (never stored on the phone). If the serve
 after sign-in, the app says so and offers Try again, Use sample data instead, or Sign out. Debug builds
 allow plain `http://` to your computer; release builds need the server on HTTPS.
 
-A hosted demo server (HTTPS, reachable from any phone or the web portal) runs on AWS, deployed with
-`server/scripts/deploy-aws.sh`: see [server/README.md](server/README.md#hosted-demo-on-aws). Release
-builds offer it under **Data source** by default (`HOSTED_SERVER_URL` in `src/store/prefs.ts`).
+A hosted demo server (HTTPS, reachable from any phone or the web portal) can run on AWS, deployed
+with `server/scripts/deploy-aws.sh`: see [server/README.md](server/README.md#hosted-demo-on-aws).
 
 ## Debug build on a phone
 

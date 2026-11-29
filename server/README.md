@@ -61,14 +61,23 @@ REF=feature/x server/scripts/deploy-aws.sh    # another branch, tag or commit
 ```
 
 The first run creates the roles, secrets, image repository and service, which takes several minutes,
-and prints the address. Later runs only build and deploy the new image. The demo runs at
-`https://ps-f1fa5e663e424d1aa7d76744d424b0a5.ecs.ap-southeast-1.on.aws` (the address stays the same
-until the service is deleted; the web portal's `.env.production` and the phone's `HOSTED_SERVER_URL`
-point at it). It costs roughly US$40 a month,
-mostly the load balancer. Demo data lives in memory, so it runs exactly one task, and each deploy or
-restart starts it fresh. To remove it, delete the Express service `psaccess-api` in the ECS console
-(that removes its load balancer too), then the ECR repository `psaccess-api`, the parameters under
-`/psaccess-api/` and the role `psaccess-api-task-execution`.
+and prints the address. Enter that address in the apps under **More, Data source, PS-ACCESS server**
+(or set it as `VITE_API_URL` in `webapp/.env.production` to offer it by default). Later runs only
+build and deploy the new image, and the address stays the same. Demo data lives in memory, so it runs
+exactly one task, and each deploy or restart starts it fresh.
+
+While the service exists it charges about US$1.40 a day (roughly US$42 a month in Singapore), used or
+not: the load balancer, its public IP addresses and the task. There is no pause. To stop the charges,
+delete the service, which also removes its load balancer:
+
+```bash
+aws ecs delete-express-gateway-service --region ap-southeast-1 \
+  --service-arn arn:aws:ecs:ap-southeast-1:<account-id>:service/default/psaccess-api
+```
+
+The image, secrets and roles stay (free, or under a cent a month), so running the script again brings
+the demo back in about ten minutes, at a new address. To remove everything, also delete the ECR
+repository `psaccess-api`, the parameters under `/psaccess-api/` and the role `psaccess-api-task-execution`.
 
 ### Hosted demo on Render (alternative)
 

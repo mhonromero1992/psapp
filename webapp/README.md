@@ -46,8 +46,9 @@ Then in the portal: **More, Data source, PS-ACCESS server**, **Check connection*
 VITE_DATA_SOURCE=server VITE_API_URL=http://127.0.0.1:4000 npm run dev
 ```
 
-Production builds (Vercel) read `.env.production`, which offers the hosted demo server on AWS
-(`server/scripts/deploy-aws.sh`) under **More, Data source**. Sample data stays the default.
+To offer a hosted server (such as the AWS demo from `server/scripts/deploy-aws.sh`) under
+**More, Data source** in production builds, set its address as `VITE_API_URL` in `.env.production`.
+Sample data stays the default.
 
 Server records stay in memory and the refresh token lasts for the browser tab, so nothing personal is kept in this browser. If the records cannot be loaded, the member area offers Try again, Use sample data instead (demo builds) or Sign out. In production, serve the API on the same site as the portal and list the portal's origin in the server's `CORS_ORIGINS`.
 
